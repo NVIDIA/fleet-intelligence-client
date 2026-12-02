@@ -421,6 +421,10 @@ func TestListNodesRejectsInvalidOptions(t *testing.T) {
 // Verifies supported verification check filters match the API vocabulary
 func TestNodeVerificationCheckValid(t *testing.T) {
 	tests := []NodeVerificationCheck{
+		NodeVerificationFullAttestation,
+		NodeVerificationPartialAttestation,
+		NodeVerificationVerificationFailed,
+		NodeVerificationUnavailable,
 		NodeVerificationVerified,
 		NodeVerificationUnverified,
 		NodeVerificationDegraded,
@@ -434,6 +438,11 @@ func TestNodeVerificationCheckValid(t *testing.T) {
 	for _, check := range tests {
 		if !check.Valid() {
 			t.Fatalf("expected %q to be valid", check)
+		}
+	}
+	for _, check := range []NodeVerificationCheck{"", "Missing", "Evidence not collected"} {
+		if check.Valid() {
+			t.Fatalf("unexpected valid node filter %q", check)
 		}
 	}
 }
@@ -674,18 +683,132 @@ func TestVerificationPolicyAndEAR(t *testing.T) {
 	}
 }
 
-func TestVerificationStatusConstants(t *testing.T) {
-	for _, status := range []NodeVerificationCheck{NodeVerificationFullAttestation, NodeVerificationPartialAttestation, NodeVerificationVerificationFailed} {
-		if !status.Valid() {
-			t.Fatalf("invalid new status: %s", status)
-		}
-		for _, source := range []DataSource{DataSourceInband, DataSourceOOB} {
-			if err := (ListNodesOptions{DataSource: source, VerificationChecks: []NodeVerificationCheck{status}}).Validate(); err != nil {
+func TestListNodesVerificationFilters(t *testing.T) {
+	statuses := []NodeVerificationCheck{
+		NodeVerificationFullAttestation,
+		NodeVerificationPartialAttestation,
+		NodeVerificationVerificationFailed,
+		NodeVerificationUnavailable,
+		NodeVerificationDegraded,
+	}
+	for _, source := range []DataSource{DataSourceInband, DataSourceOOB} {
+		t.Run(string(source), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/nodes" || r.URL.Query().Get("dataSource") != string(source) {
+					t.Errorf("unexpected node request: %s", r.URL)
+				}
+				want := []string{"Full Attestation", "Partial Attestation", "Verification Failed", "Unavailable", "Degraded"}
+				if got := r.URL.Query()["verificationChecks"]; !slices.Equal(got, want) {
+					t.Errorf("verification filters changed: got %#v want %#v", got, want)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"nodes":[],"total":0}`))
+			}))
+			defer server.Close()
+			client, err := NewClient(server.URL, "test-key")
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
+			if _, err := client.ListNodes(context.Background(), ListNodesOptions{
+				DataSource: source, VerificationChecks: statuses,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 	if NodeVerificationFailed != NodeVerificationUnverified {
 		t.Fatal("legacy alias changed meaning")
+	}
+}
+
+func TestListNodesRejectsReportOnlyVerificationStatus(t *testing.T) {
+	if !fleetapi.ModelsVerificationCheck("Evidence not collected").Valid() {
+		t.Fatal("report-only response status missing from the contract")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("invalid filter reached the API: %s", r.URL)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, "test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []DataSource{DataSourceInband, DataSourceOOB} {
+		t.Run(string(source), func(t *testing.T) {
+			_, err := client.ListNodes(context.Background(), ListNodesOptions{
+				DataSource: source, VerificationChecks: []NodeVerificationCheck{"Evidence not collected"},
+			})
+			var optionErr *InvalidOptionError
+			if !errors.As(err, &optionErr) || optionErr.Option != "verificationCheck" || optionErr.Value != "Evidence not collected" {
+				t.Fatalf("unexpected report-only filter error: %v", err)
+			}
+		})
+	}
+}
+
+func TestNodeAttestationResponsesPreserveBackendValues(t *testing.T) {
+	for _, source := range []DataSource{DataSourceInband, DataSourceOOB} {
+		for _, tc := range []struct {
+			status     string
+			reason     string
+			diagnostic string
+		}{
+			{"Full Attestation", "All GPUs passed verification.", ""},
+			{"Partial Attestation", "Some verification checks passed.", ""},
+			{"Verification Failed", "Attestation verification failed.", "measurement mismatch"},
+			{"Unavailable", "GPU attestation evidence could not be collected or processed.", "SDK error: evidence collection failed"},
+			{"Future attestation status", "A new backend explanation.", "a new raw diagnostic"},
+		} {
+			t.Run(string(source)+"/"+tc.status, func(t *testing.T) {
+				nodeBody, err := json.Marshal(map[string]any{
+					"nodeUUID": "node-1", "dataSource": source, "healthStatus": "Degraded",
+					"verificationCheck": tc.status, "verificationCheckReason": tc.reason,
+					"verificationCheckExtraInfo": map[string]any{"errorDetails": tc.diagnostic},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				listBody := `{"nodes":[` + string(nodeBody) + `],"total":1}`
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if got := r.URL.Query().Get("dataSource"); got != string(source) {
+						t.Errorf("unexpected data source: %q", got)
+					}
+					w.Header().Set("Content-Type", "application/json")
+					switch r.URL.Path {
+					case "/v1/nodes":
+						_, _ = w.Write([]byte(listBody))
+					case "/v1/nodes/node-1":
+						_, _ = w.Write(nodeBody)
+					default:
+						t.Errorf("unexpected node path: %s", r.URL.Path)
+						http.NotFound(w, r)
+					}
+				}))
+				defer server.Close()
+				client, err := NewClient(server.URL, "test-key")
+				if err != nil {
+					t.Fatal(err)
+				}
+				page, err := client.ListNodes(context.Background(), ListNodesOptions{DataSource: source})
+				if err != nil || len(page.Nodes) != 1 {
+					t.Fatalf("list failed: %#v, %v", page, err)
+				}
+				details, err := client.DescribeNodeWithOptions(context.Background(), "node-1", DescribeNodeOptions{DataSource: source})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, node := range []Node{page.Nodes[0], details.Node} {
+					if node.VerificationCheck != tc.status || node.VerificationCheckReason != tc.reason || node.Health != "Degraded" {
+						t.Fatalf("backend status, reason, or machine health changed: %#v", node)
+					}
+					if node.VerificationCheckExtraInfo == nil || node.VerificationCheckExtraInfo.ErrorDetails != tc.diagnostic {
+						t.Fatalf("raw diagnostic changed: %#v", node.VerificationCheckExtraInfo)
+					}
+				}
+				if string(page.RawJSON) != listBody || string(details.RawJSON) != string(nodeBody) {
+					t.Fatal("raw node JSON changed")
+				}
+			})
+		}
 	}
 }

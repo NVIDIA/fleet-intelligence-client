@@ -3252,20 +3252,22 @@ paths:
             type: array
         - description: Filter by verification-check status. Verified matches every
             passed result (Full Attestation, Partial Attestation, Verified) and Unverified
-            every failed result (Verification Failed, Unverified). Takes precedence
+            every failed result (Verification Failed, Unverified). Degraded remains
+            a legacy alias for Unavailable. Evidence not collected is report-only
+            and is not accepted as a node filter. Takes precedence
             when both verificationChecks and deprecated integrityChecks are supplied.
           in: query
           name: verificationChecks
           schema:
             items:
-              $ref: '#/components/schemas/models.VerificationCheck'
+              $ref: '#/components/schemas/models.VerificationCheckFilter'
             type: array
         - description: 'Deprecated: use verificationChecks.'
           in: query
           name: integrityChecks
           schema:
             items:
-              $ref: '#/components/schemas/models.IntegrityCheck'
+              $ref: '#/components/schemas/models.VerificationCheckFilter'
             type: array
           deprecated: true
         - description: Filter by firmware check status
@@ -8484,8 +8486,9 @@ components:
         - Verification Failed
         - Verified
         - Unverified
-        - Degraded
+        - Unavailable
         - Pending
+        - Evidence not collected
         - Unsupported
         - Unknown
       type: string
@@ -8495,8 +8498,9 @@ components:
         - IntegrityCheckVerificationFailed
         - IntegrityCheckPassed
         - IntegrityCheckFailed
-        - IntegrityCheckDegraded
+        - IntegrityCheckUnavailable
         - IntegrityCheckPending
+        - IntegrityCheckEvidenceNotCollected
         - IntegrityCheckUnsupported
         - IntegrityCheckUnknown
       deprecated: true
@@ -11180,19 +11184,22 @@ components:
         - retentionDays
       type: object
     models.VerificationCheck:
+      description: Attestation result. Inventory reports use Evidence not collected
+        only for removed machines whose result would otherwise be Pending.
       enum:
         - Full Attestation
         - Partial Attestation
         - Verification Failed
         - Verified
         - Unverified
-        - Degraded
+        - Unavailable
         - Pending
+        - Evidence not collected
         - Unsupported
         - Unknown
       type: string
       x-enum-comments:
-        VerificationCheckDegraded: Catch-all for attestation errors/unavailable verification
+        VerificationCheckUnavailable: Catch-all for attestation errors/unavailable verification
         VerificationCheckFailed: Failed without a verification policy verdict
         VerificationCheckFullAttestation: Verification policy tier 1
         VerificationCheckPartialAttestation: Verification policy tier 2
@@ -11204,8 +11211,9 @@ components:
         - VerificationCheckVerificationFailed
         - VerificationCheckPassed
         - VerificationCheckFailed
-        - VerificationCheckDegraded
+        - VerificationCheckUnavailable
         - VerificationCheckPending
+        - VerificationCheckEvidenceNotCollected
         - VerificationCheckUnsupported
         - VerificationCheckUnknown
     models.VerificationCheckExtraInfo:
@@ -11235,6 +11243,21 @@ components:
         policy:
           $ref: '#/components/schemas/models.VerificationPolicy'
       type: object
+    models.VerificationCheckFilter:
+      description: Accepted node verification-check filters. Degraded is a legacy
+        alias for Unavailable. Report-only response statuses are excluded.
+      enum:
+        - Full Attestation
+        - Partial Attestation
+        - Verification Failed
+        - Verified
+        - Unverified
+        - Unavailable
+        - Degraded
+        - Pending
+        - Unsupported
+        - Unknown
+      type: string
     models.VerificationPolicy:
       description: Policy is the verification policy's decision on the attestation
         result.

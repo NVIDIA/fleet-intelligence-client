@@ -122,8 +122,14 @@ identity-only rows. Agent-status filters accept `NodeAgentOnline` and
 OOB node list and detail results expose the inventory classification as
 `Node.NodeKind`.
 
-Verification statuses include `Full Attestation`, `Partial Attestation`, and
-`Verification Failed`. `VerificationCheckExtraInfo.Policy` retains the aggregate
+Verification statuses include `Full Attestation`, `Partial Attestation`,
+`Verification Failed`, and `Unavailable`. Node filters accept these values and
+retain `Degraded` as a legacy alias for `Unavailable`; general machine-health
+`Degraded` is unchanged. `Evidence not collected` is an inventory-report response
+status for removed machines without a verdict and is rejected as a node filter.
+Both sources retain the backend-provided `VerificationCheckReason` and raw
+diagnostics; the SDK does not classify errors or generate customer messages.
+`VerificationCheckExtraInfo.Policy` retains the aggregate
 and per-GPU verdicts, including tier, approval, reasons, and denials, for nodes
 and inventory reports. `EAR` retains the structured attestation result returned
 by node details; omitted values remain absent.

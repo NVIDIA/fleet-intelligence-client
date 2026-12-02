@@ -62,6 +62,156 @@ func newRootCmd() *cobra.Command {
 	return root
 }
 
+// Verifies attestation filters reach both sources and backend statuses remain unchanged.
+func TestNodeListAttestationStatuses(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("HOME", configHome)
+	t.Setenv("USERPROFILE", configHome)
+
+	statuses := []string{
+		"Full Attestation", "Partial Attestation", "Verification Failed", "Unavailable",
+		"Verified", "Unverified", "Pending", "Unsupported", "Unknown",
+	}
+	filters := append(slices.Clone(statuses), "Degraded")
+	for _, source := range []string{"inband", "oob"} {
+		for _, format := range []string{"table", "json"} {
+			t.Run(source+"/"+format, func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/v1/nodes" || r.URL.Query().Get("dataSource") != source {
+						t.Errorf("unexpected request: %s", r.URL)
+					}
+					if got := r.URL.Query()["verificationChecks"]; !slices.Equal(got, filters) {
+						t.Errorf("unexpected attestation filters: %q", got)
+					}
+					nodes := make([]map[string]any, 0, len(statuses))
+					for _, status := range statuses {
+						nodes = append(nodes, map[string]any{
+							"nodeUUID": "node-1", "dataSource": source, "healthStatus": "Degraded",
+							"verificationCheck": status, "verificationCheckReason": "Backend-supplied explanation.",
+							"verificationCheckExtraInfo": map[string]any{"errorDetails": "original agent diagnostic"},
+							"futureAttestationField":     "preserved",
+						})
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"nodes": nodes, "hasMore": false, "page": 0, "pageSize": 20, "total": len(nodes),
+					})
+				}))
+				defer server.Close()
+				cmdtest.SaveConfig(t, server.URL, "test-key")
+				var out bytes.Buffer
+				cmd := newRootCmd()
+				cmd.SetOut(&out)
+				cmd.SetArgs([]string{"node", "list", "--data-source", source,
+					"--verification-check", strings.Join(filters, ","), "--output", format})
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("command failed: %v", err)
+				}
+				for _, status := range append(slices.Clone(statuses), "Degraded") {
+					if !strings.Contains(out.String(), status) {
+						t.Errorf("output missing %q: %s", status, &out)
+					}
+				}
+				if format == "json" {
+					for _, want := range []string{"Backend-supplied explanation.", "original agent diagnostic", "futureAttestationField"} {
+						if !strings.Contains(out.String(), want) {
+							t.Errorf("JSON output missing %q: %s", want, &out)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestNodeListRejectsReportOnlyAttestationFilter(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("HOME", configHome)
+	t.Setenv("USERPROFILE", configHome)
+
+	for _, source := range []string{"inband", "oob"} {
+		t.Run(source, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests.Add(1)
+				w.WriteHeader(http.StatusInternalServerError)
+			}))
+			defer server.Close()
+			cmdtest.SaveConfig(t, server.URL, "test-key")
+			cmd := newRootCmd()
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetArgs([]string{"node", "list", "--data-source", source,
+				"--verification-check", "Evidence not collected"})
+			if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "invalid verification-check") {
+				t.Fatalf("expected invalid attestation filter, got %v", err)
+			}
+			if requests.Load() != 0 {
+				t.Fatalf("invalid filter sent %d requests", requests.Load())
+			}
+		})
+	}
+}
+
+func TestNodeListAttestationFilterHelp(t *testing.T) {
+	usage := newNodeListCmd().Flags().Lookup("verification-check").Usage
+	for _, value := range []string{"Full Attestation", "Partial Attestation", "Verification Failed", "Unavailable", "Degraded", "legacy alias"} {
+		if !strings.Contains(usage, value) {
+			t.Errorf("attestation filter help missing %q: %s", value, usage)
+		}
+	}
+	if strings.Contains(usage, "Evidence not collected") {
+		t.Errorf("attestation filter help includes a report-only status: %s", usage)
+	}
+}
+
+// Verifies describe uses the backend explanation for both sources without classifying raw errors.
+func TestNodeDescribeUnavailableAttestation(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("HOME", configHome)
+	t.Setenv("USERPROFILE", configHome)
+
+	const reason = "Backend-supplied attestation explanation."
+	for _, source := range []string{"inband", "oob"} {
+		for _, format := range []string{"table", "json"} {
+			t.Run(source+"/"+format, func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/v1/nodes/node-1" || r.URL.Query().Get("dataSource") != source {
+						t.Errorf("unexpected request: %s", r.URL)
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"nodeUUID": "node-1", "dataSource": source, "healthStatus": "Degraded",
+						"verificationCheck": "Unavailable", "verificationCheckReason": reason,
+						"verificationCheckExtraInfo": map[string]any{"errorDetails": "SDK error: original diagnostic"},
+						"futureAttestationField":     "preserved",
+					})
+				}))
+				defer server.Close()
+				cmdtest.SaveConfig(t, server.URL, "test-key")
+				var out bytes.Buffer
+				cmd := newRootCmd()
+				cmd.SetOut(&out)
+				cmd.SetArgs([]string{"node", "describe", "node-1", "--data-source", source, "--output", format})
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("command failed: %v", err)
+				}
+				for _, want := range []string{"Unavailable", reason, "Degraded"} {
+					if !strings.Contains(out.String(), want) {
+						t.Errorf("output missing %q: %s", want, &out)
+					}
+				}
+				if format == "json" {
+					for _, want := range []string{"SDK error: original diagnostic", "futureAttestationField"} {
+						if !strings.Contains(out.String(), want) {
+							t.Errorf("JSON output missing %q: %s", want, &out)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
 // Verifies local output flags and sort field pass-through
 func TestNodeListLocalJSONAndSort(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

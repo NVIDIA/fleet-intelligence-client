@@ -29,10 +29,12 @@ const (
 	NodeVerificationVerificationFailed NodeVerificationCheck = "Verification Failed"
 	NodeVerificationVerified           NodeVerificationCheck = "Verified"
 	NodeVerificationUnverified         NodeVerificationCheck = "Unverified"
-	NodeVerificationDegraded           NodeVerificationCheck = "Degraded"
-	NodeVerificationPending            NodeVerificationCheck = "Pending"
-	NodeVerificationUnsupported        NodeVerificationCheck = "Unsupported"
-	NodeVerificationUnknown            NodeVerificationCheck = "Unknown"
+	NodeVerificationUnavailable        NodeVerificationCheck = "Unavailable"
+	// Deprecated: use NodeVerificationUnavailable. Degraded remains a filter alias.
+	NodeVerificationDegraded    NodeVerificationCheck = "Degraded"
+	NodeVerificationPending     NodeVerificationCheck = "Pending"
+	NodeVerificationUnsupported NodeVerificationCheck = "Unsupported"
+	NodeVerificationUnknown     NodeVerificationCheck = "Unknown"
 	// Deprecated: use NodeVerificationVerified
 	NodeVerificationPassed NodeVerificationCheck = NodeVerificationVerified
 	// Deprecated: use NodeVerificationUnverified
@@ -88,7 +90,7 @@ type NodeVerificationCheck string
 
 // Reports whether the verification check status is accepted by the API
 func (check NodeVerificationCheck) Valid() bool {
-	return fleetapi.ModelsVerificationCheck(check).Valid()
+	return fleetapi.ModelsVerificationCheckFilter(check).Valid()
 }
 
 // Represents supported firmware check filters for listing nodes
@@ -453,7 +455,7 @@ func (c *Client) ListNodes(ctx context.Context, opts ListNodesOptions) (NodesPag
 	if view == NodeViewDetail {
 		params.HealthStatuses = optionalEnumSlice[fleetapi.GetV1NodesParamsHealthStatuses](opts.HealthStatuses)
 		params.AgentStatuses = optionalEnumSlice[fleetapi.ModelsAgentStatus](opts.AgentStatuses)
-		params.VerificationChecks = optionalEnumSlice[fleetapi.ModelsVerificationCheck](opts.VerificationChecks)
+		params.VerificationChecks = optionalEnumSlice[fleetapi.ModelsVerificationCheckFilter](opts.VerificationChecks)
 		params.FirmwareChecks = optionalEnumSlice[fleetapi.ModelsFirmwareCheck](opts.FirmwareChecks)
 	}
 
@@ -531,7 +533,7 @@ const (
 	nodeViewValues              = "basic or detail"
 	nodeHealthValues            = "Healthy, Degraded, Unhealthy, or Unknown"
 	nodeAgentStatusValues       = "Online or Offline"
-	nodeVerificationCheckValues = "Full Attestation, Partial Attestation, Verification Failed, Verified, Unverified, Degraded, Pending, Unsupported, or Unknown"
+	nodeVerificationCheckValues = "Full Attestation, Partial Attestation, Verification Failed, Verified, Unverified, Unavailable, Degraded, Pending, Unsupported, or Unknown"
 	nodeFirmwareCheckValues     = "Passed, Failed, or Unknown"
 	nodeOrderValues             = "asc or desc"
 )

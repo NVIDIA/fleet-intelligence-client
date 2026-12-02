@@ -335,21 +335,22 @@ func (e ModelsHealthState) Valid() bool {
 
 // Defines values for ModelsIntegrityCheck.
 const (
-	IntegrityCheckDegraded           ModelsIntegrityCheck = "Degraded"
-	IntegrityCheckFailed             ModelsIntegrityCheck = "Unverified"
-	IntegrityCheckFullAttestation    ModelsIntegrityCheck = "Full Attestation"
-	IntegrityCheckPartialAttestation ModelsIntegrityCheck = "Partial Attestation"
-	IntegrityCheckPassed             ModelsIntegrityCheck = "Verified"
-	IntegrityCheckPending            ModelsIntegrityCheck = "Pending"
-	IntegrityCheckUnknown            ModelsIntegrityCheck = "Unknown"
-	IntegrityCheckUnsupported        ModelsIntegrityCheck = "Unsupported"
-	IntegrityCheckVerificationFailed ModelsIntegrityCheck = "Verification Failed"
+	IntegrityCheckEvidenceNotCollected ModelsIntegrityCheck = "Evidence not collected"
+	IntegrityCheckFailed               ModelsIntegrityCheck = "Unverified"
+	IntegrityCheckFullAttestation      ModelsIntegrityCheck = "Full Attestation"
+	IntegrityCheckPartialAttestation   ModelsIntegrityCheck = "Partial Attestation"
+	IntegrityCheckPassed               ModelsIntegrityCheck = "Verified"
+	IntegrityCheckPending              ModelsIntegrityCheck = "Pending"
+	IntegrityCheckUnavailable          ModelsIntegrityCheck = "Unavailable"
+	IntegrityCheckUnknown              ModelsIntegrityCheck = "Unknown"
+	IntegrityCheckUnsupported          ModelsIntegrityCheck = "Unsupported"
+	IntegrityCheckVerificationFailed   ModelsIntegrityCheck = "Verification Failed"
 )
 
 // Valid indicates whether the value is a known member of the ModelsIntegrityCheck enum.
 func (e ModelsIntegrityCheck) Valid() bool {
 	switch e {
-	case IntegrityCheckDegraded:
+	case IntegrityCheckEvidenceNotCollected:
 		return true
 	case IntegrityCheckFailed:
 		return true
@@ -360,6 +361,8 @@ func (e ModelsIntegrityCheck) Valid() bool {
 	case IntegrityCheckPassed:
 		return true
 	case IntegrityCheckPending:
+		return true
+	case IntegrityCheckUnavailable:
 		return true
 	case IntegrityCheckUnknown:
 		return true
@@ -590,21 +593,22 @@ func (e ModelsSecurityVulnerabilitySeverity) Valid() bool {
 
 // Defines values for ModelsVerificationCheck.
 const (
-	VerificationCheckDegraded           ModelsVerificationCheck = "Degraded"
-	VerificationCheckFailed             ModelsVerificationCheck = "Unverified"
-	VerificationCheckFullAttestation    ModelsVerificationCheck = "Full Attestation"
-	VerificationCheckPartialAttestation ModelsVerificationCheck = "Partial Attestation"
-	VerificationCheckPassed             ModelsVerificationCheck = "Verified"
-	VerificationCheckPending            ModelsVerificationCheck = "Pending"
-	VerificationCheckUnknown            ModelsVerificationCheck = "Unknown"
-	VerificationCheckUnsupported        ModelsVerificationCheck = "Unsupported"
-	VerificationCheckVerificationFailed ModelsVerificationCheck = "Verification Failed"
+	VerificationCheckEvidenceNotCollected ModelsVerificationCheck = "Evidence not collected"
+	VerificationCheckFailed               ModelsVerificationCheck = "Unverified"
+	VerificationCheckFullAttestation      ModelsVerificationCheck = "Full Attestation"
+	VerificationCheckPartialAttestation   ModelsVerificationCheck = "Partial Attestation"
+	VerificationCheckPassed               ModelsVerificationCheck = "Verified"
+	VerificationCheckPending              ModelsVerificationCheck = "Pending"
+	VerificationCheckUnavailable          ModelsVerificationCheck = "Unavailable"
+	VerificationCheckUnknown              ModelsVerificationCheck = "Unknown"
+	VerificationCheckUnsupported          ModelsVerificationCheck = "Unsupported"
+	VerificationCheckVerificationFailed   ModelsVerificationCheck = "Verification Failed"
 )
 
 // Valid indicates whether the value is a known member of the ModelsVerificationCheck enum.
 func (e ModelsVerificationCheck) Valid() bool {
 	switch e {
-	case VerificationCheckDegraded:
+	case VerificationCheckEvidenceNotCollected:
 		return true
 	case VerificationCheckFailed:
 		return true
@@ -616,11 +620,55 @@ func (e ModelsVerificationCheck) Valid() bool {
 		return true
 	case VerificationCheckPending:
 		return true
+	case VerificationCheckUnavailable:
+		return true
 	case VerificationCheckUnknown:
 		return true
 	case VerificationCheckUnsupported:
 		return true
 	case VerificationCheckVerificationFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelsVerificationCheckFilter.
+const (
+	ModelsVerificationCheckFilterDegraded           ModelsVerificationCheckFilter = "Degraded"
+	ModelsVerificationCheckFilterFullAttestation    ModelsVerificationCheckFilter = "Full Attestation"
+	ModelsVerificationCheckFilterPartialAttestation ModelsVerificationCheckFilter = "Partial Attestation"
+	ModelsVerificationCheckFilterPending            ModelsVerificationCheckFilter = "Pending"
+	ModelsVerificationCheckFilterUnavailable        ModelsVerificationCheckFilter = "Unavailable"
+	ModelsVerificationCheckFilterUnknown            ModelsVerificationCheckFilter = "Unknown"
+	ModelsVerificationCheckFilterUnsupported        ModelsVerificationCheckFilter = "Unsupported"
+	ModelsVerificationCheckFilterUnverified         ModelsVerificationCheckFilter = "Unverified"
+	ModelsVerificationCheckFilterVerificationFailed ModelsVerificationCheckFilter = "Verification Failed"
+	ModelsVerificationCheckFilterVerified           ModelsVerificationCheckFilter = "Verified"
+)
+
+// Valid indicates whether the value is a known member of the ModelsVerificationCheckFilter enum.
+func (e ModelsVerificationCheckFilter) Valid() bool {
+	switch e {
+	case ModelsVerificationCheckFilterDegraded:
+		return true
+	case ModelsVerificationCheckFilterFullAttestation:
+		return true
+	case ModelsVerificationCheckFilterPartialAttestation:
+		return true
+	case ModelsVerificationCheckFilterPending:
+		return true
+	case ModelsVerificationCheckFilterUnavailable:
+		return true
+	case ModelsVerificationCheckFilterUnknown:
+		return true
+	case ModelsVerificationCheckFilterUnsupported:
+		return true
+	case ModelsVerificationCheckFilterUnverified:
+		return true
+	case ModelsVerificationCheckFilterVerificationFailed:
+		return true
+	case ModelsVerificationCheckFilterVerified:
 		return true
 	default:
 		return false
@@ -3386,16 +3434,18 @@ type ModelsInbandInventoryNode struct {
 
 	// LastIntegrityCheckTS Deprecated: use lastVerificationCheckTS.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	LastIntegrityCheckTS       *string                           `json:"lastIntegrityCheckTS,omitempty"`
-	LastVerificationCheckTS    *string                           `json:"lastVerificationCheckTS,omitempty"`
-	Location                   *ModelsLocation                   `json:"location,omitempty"`
-	NodeGroup                  *string                           `json:"nodeGroup,omitempty"`
-	NodeUUID                   *string                           `json:"nodeUUID,omitempty"`
-	PrivateIP                  *string                           `json:"privateIP,omitempty"`
-	PublicIP                   *string                           `json:"publicIP,omitempty"`
-	RemovedAt                  *string                           `json:"removedAt,omitempty"`
-	SerialNumbers              *[]string                         `json:"serialNumbers,omitempty"`
-	SystemUUID                 *string                           `json:"systemUUID,omitempty"`
+	LastIntegrityCheckTS    *string         `json:"lastIntegrityCheckTS,omitempty"`
+	LastVerificationCheckTS *string         `json:"lastVerificationCheckTS,omitempty"`
+	Location                *ModelsLocation `json:"location,omitempty"`
+	NodeGroup               *string         `json:"nodeGroup,omitempty"`
+	NodeUUID                *string         `json:"nodeUUID,omitempty"`
+	PrivateIP               *string         `json:"privateIP,omitempty"`
+	PublicIP                *string         `json:"publicIP,omitempty"`
+	RemovedAt               *string         `json:"removedAt,omitempty"`
+	SerialNumbers           *[]string       `json:"serialNumbers,omitempty"`
+	SystemUUID              *string         `json:"systemUUID,omitempty"`
+
+	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -3444,13 +3494,15 @@ type ModelsInbandNode struct {
 
 	// LastIntegrityCheckTS Deprecated: use lastVerificationCheckTS.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	LastIntegrityCheckTS       *string                           `json:"lastIntegrityCheckTS,omitempty"`
-	LastUpdatedTS              *string                           `json:"lastUpdatedTS,omitempty"`
-	LastVerificationCheckTS    *string                           `json:"lastVerificationCheckTS,omitempty"`
-	NodeGroup                  *string                           `json:"nodeGroup,omitempty"`
-	NodeUUID                   string                            `json:"nodeUUID"`
-	PrivateIP                  *string                           `json:"privateIP,omitempty"`
-	PublicIP                   *string                           `json:"publicIP,omitempty"`
+	LastIntegrityCheckTS    *string `json:"lastIntegrityCheckTS,omitempty"`
+	LastUpdatedTS           *string `json:"lastUpdatedTS,omitempty"`
+	LastVerificationCheckTS *string `json:"lastVerificationCheckTS,omitempty"`
+	NodeGroup               *string `json:"nodeGroup,omitempty"`
+	NodeUUID                string  `json:"nodeUUID"`
+	PrivateIP               *string `json:"privateIP,omitempty"`
+	PublicIP                *string `json:"publicIP,omitempty"`
+
+	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -3498,19 +3550,21 @@ type ModelsInbandNodeDetailsResponse struct {
 
 	// LastIntegrityCheckTS Deprecated: use lastVerificationCheckTS.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	LastIntegrityCheckTS       *string                           `json:"lastIntegrityCheckTS,omitempty"`
-	LastUpdatedTS              *string                           `json:"lastUpdatedTS,omitempty"`
-	LastVerificationCheckTS    *string                           `json:"lastVerificationCheckTS,omitempty"`
-	Location                   *ModelsLocation                   `json:"location,omitempty"`
-	NodeGroup                  *string                           `json:"nodeGroup,omitempty"`
-	NodeGroupId                *string                           `json:"nodeGroupId,omitempty"`
-	NodeUUID                   string                            `json:"nodeUUID"`
-	PrivateIP                  *string                           `json:"privateIP,omitempty"`
-	PublicIP                   *string                           `json:"publicIP,omitempty"`
-	Resources                  *ModelsNodeResources              `json:"resources,omitempty"`
-	SystemInfo                 *ModelsSystemInfo                 `json:"systemInfo,omitempty"`
-	Tags                       *[]string                         `json:"tags,omitempty"`
-	UnhealthyComponentCount    *int                              `json:"unhealthyComponentCount,omitempty"`
+	LastIntegrityCheckTS    *string              `json:"lastIntegrityCheckTS,omitempty"`
+	LastUpdatedTS           *string              `json:"lastUpdatedTS,omitempty"`
+	LastVerificationCheckTS *string              `json:"lastVerificationCheckTS,omitempty"`
+	Location                *ModelsLocation      `json:"location,omitempty"`
+	NodeGroup               *string              `json:"nodeGroup,omitempty"`
+	NodeGroupId             *string              `json:"nodeGroupId,omitempty"`
+	NodeUUID                string               `json:"nodeUUID"`
+	PrivateIP               *string              `json:"privateIP,omitempty"`
+	PublicIP                *string              `json:"publicIP,omitempty"`
+	Resources               *ModelsNodeResources `json:"resources,omitempty"`
+	SystemInfo              *ModelsSystemInfo    `json:"systemInfo,omitempty"`
+	Tags                    *[]string            `json:"tags,omitempty"`
+	UnhealthyComponentCount *int                 `json:"unhealthyComponentCount,omitempty"`
+
+	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4130,13 +4184,15 @@ type ModelsOobInventoryNode struct {
 
 	// LastIntegrityCheckTS Deprecated: use lastVerificationCheckTS.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	LastIntegrityCheckTS       *string                           `json:"lastIntegrityCheckTS,omitempty"`
-	LastVerificationCheckTS    *string                           `json:"lastVerificationCheckTS,omitempty"`
-	Location                   *ModelsLocation                   `json:"location,omitempty"`
-	NodeGroup                  *string                           `json:"nodeGroup,omitempty"`
-	NodeName                   *string                           `json:"nodeName,omitempty"`
-	NodeUUID                   *string                           `json:"nodeUUID,omitempty"`
-	RemovedAt                  *string                           `json:"removedAt,omitempty"`
+	LastIntegrityCheckTS    *string         `json:"lastIntegrityCheckTS,omitempty"`
+	LastVerificationCheckTS *string         `json:"lastVerificationCheckTS,omitempty"`
+	Location                *ModelsLocation `json:"location,omitempty"`
+	NodeGroup               *string         `json:"nodeGroup,omitempty"`
+	NodeName                *string         `json:"nodeName,omitempty"`
+	NodeUUID                *string         `json:"nodeUUID,omitempty"`
+	RemovedAt               *string         `json:"removedAt,omitempty"`
+
+	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4260,8 +4316,10 @@ type ModelsOobNode struct {
 	NodeKind                *ModelsNodeKind `json:"nodeKind,omitempty"`
 
 	// NodeName NodeName is the optional machine name configured on the OOB collector.
-	NodeName                   *string                           `json:"nodeName,omitempty"`
-	NodeUUID                   string                            `json:"nodeUUID"`
+	NodeName *string `json:"nodeName,omitempty"`
+	NodeUUID string  `json:"nodeUUID"`
+
+	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4316,11 +4374,13 @@ type ModelsOobNodeDetailsResponse struct {
 	NodeKind                *ModelsNodeKind `json:"nodeKind,omitempty"`
 
 	// NodeName NodeName is the optional machine name configured on the OOB collector.
-	NodeName                   *string                           `json:"nodeName,omitempty"`
-	NodeUUID                   string                            `json:"nodeUUID"`
-	OobInventory               *ModelsOobInventory               `json:"oobInventory,omitempty"`
-	Tags                       *[]string                         `json:"tags,omitempty"`
-	UnhealthyComponentCount    *int                              `json:"unhealthyComponentCount,omitempty"`
+	NodeName                *string             `json:"nodeName,omitempty"`
+	NodeUUID                string              `json:"nodeUUID"`
+	OobInventory            *ModelsOobInventory `json:"oobInventory,omitempty"`
+	Tags                    *[]string           `json:"tags,omitempty"`
+	UnhealthyComponentCount *int                `json:"unhealthyComponentCount,omitempty"`
+
+	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4812,7 +4872,7 @@ type ModelsUpdateRetentionPolicyRequest struct {
 	RetentionDays int `json:"retentionDays"`
 }
 
-// ModelsVerificationCheck defines model for models.VerificationCheck.
+// ModelsVerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
 type ModelsVerificationCheck string
 
 // ModelsVerificationCheckExtraInfo defines model for models.VerificationCheckExtraInfo.
@@ -4830,6 +4890,9 @@ type ModelsVerificationCheckExtraInfo struct {
 	// Policy Policy is the verification policy's decision on the attestation result.
 	Policy *ModelsVerificationPolicy `json:"policy,omitempty"`
 }
+
+// ModelsVerificationCheckFilter Accepted node verification-check filters. Degraded is a legacy alias for Unavailable. Report-only response statuses are excluded.
+type ModelsVerificationCheckFilter string
 
 // ModelsVerificationPolicy Policy is the verification policy's decision on the attestation result.
 type ModelsVerificationPolicy struct {
@@ -5727,12 +5790,12 @@ type GetV1NodesParams struct {
 	// PrivateIPs Filter by private IP addresses in the in-band view. Empty means all private IPs; rejected for OOB and combined views.
 	PrivateIPs *[]string `form:"privateIPs,omitempty" json:"privateIPs,omitempty"`
 
-	// VerificationChecks Filter by verification-check status. Verified matches every passed result (Full Attestation, Partial Attestation, Verified) and Unverified every failed result (Verification Failed, Unverified). Takes precedence when both verificationChecks and deprecated integrityChecks are supplied.
-	VerificationChecks *[]ModelsVerificationCheck `form:"verificationChecks,omitempty" json:"verificationChecks,omitempty"`
+	// VerificationChecks Filter by verification-check status. Verified matches every passed result (Full Attestation, Partial Attestation, Verified) and Unverified every failed result (Verification Failed, Unverified). Degraded remains a legacy alias for Unavailable. Evidence not collected is report-only and is not accepted as a node filter. Takes precedence when both verificationChecks and deprecated integrityChecks are supplied.
+	VerificationChecks *[]ModelsVerificationCheckFilter `form:"verificationChecks,omitempty" json:"verificationChecks,omitempty"`
 
 	// IntegrityChecks Deprecated: use verificationChecks.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	IntegrityChecks *[]ModelsIntegrityCheck `form:"integrityChecks,omitempty" json:"integrityChecks,omitempty"`
+	IntegrityChecks *[]ModelsVerificationCheckFilter `form:"integrityChecks,omitempty" json:"integrityChecks,omitempty"`
 
 	// FirmwareChecks Filter by firmware check status
 	FirmwareChecks *[]ModelsFirmwareCheck `form:"firmwareChecks,omitempty" json:"firmwareChecks,omitempty"`
