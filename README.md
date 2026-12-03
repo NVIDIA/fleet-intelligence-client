@@ -13,7 +13,7 @@ Intelligence.
   Intelligence data into Go applications and services.
 
 Both interfaces support fleet summaries, compute zones, node groups, nodes,
-health history, alerts, events, tags, inventory reports, and error reports.
+health history, alerts, events, tags, and inventory, error, and security reports.
 
 ## Install
 

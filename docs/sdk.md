@@ -157,6 +157,37 @@ client, err := nvfleetint.NewClient(
 Public SDK types and methods are documented in the package source under
 [`nvfleetint`](../nvfleetint).
 
+### Security reports
+
+`GetSecurityReport` returns one zero-based page of CVEs. Its `Total` and
+`Summary` describe the full filtered result. Reuse the same filters when
+exporting the machines affected by a CVE:
+
+```go
+filters := nvfleetint.SecurityReportFilters{
+    Severities: []nvfleetint.SecuritySeverity{nvfleetint.SecuritySeverityCritical},
+}
+report, err := client.GetSecurityReport(ctx, nvfleetint.SecurityReportOptions{
+    SecurityReportFilters: filters,
+    SortBy: nvfleetint.SecurityReportSortByAffectedNodes,
+    Order:  nvfleetint.SecurityReportOrderDesc,
+})
+if err != nil {
+    return err
+}
+if len(report.Vulnerabilities) > 0 {
+    data, err := client.GetSecurityAffectedMachinesCSV(ctx, report.Vulnerabilities[0].Vulnerability, filters)
+    if err != nil {
+        return err
+    }
+    _, err = os.Stdout.Write(data)
+    return err
+}
+```
+
+Set `Format: nvfleetint.ReportFormatCSV` and omit pagination to get the full
+filtered CVE list as `report.RawCSV`.
+
 Alert timeline filter values and sorting choices are available through
 `GetAlertTimelineFilterOptions`. Pass `true` for the active-alert view or
 `false` for the historical view:

@@ -147,6 +147,8 @@ nvfleetint tag list --prefix gpu
 nvfleetint tag set <node-uuid> --tags gpu-health,burn_in
 nvfleetint report inventory
 nvfleetint report error --window 24h
+nvfleetint report security
+nvfleetint report security cves
 ```
 
 List commands support shared flags including `--all`, `--page`, `--page-size`,
@@ -290,6 +292,34 @@ consecutive separators, and are at most 50 characters. The names `null`,
 `none`, `undefined`, `true`, and `false` are reserved. Run
 `nvfleetint tag list --node <node-uuid>` to see a node's current tags before
 replacing them.
+
+## Security reports
+
+`nvfleetint report security` summarizes current findings across in-band and
+out-of-band sources. It shows distinct CVEs, affected machines, total machines,
+affected components, and CVE counts by severity. A machine affected by several
+CVEs counts once in the summary. With `-o json`, read `.total` and `.summary`
+for the full filtered totals. The response also includes a one-row CVE page.
+
+Use `report security cves` to see each CVE, its severity, affected component,
+affected-machine count, and available fix versions. For example, list high and
+critical CVEs by the number of affected machines:
+
+```sh
+nvfleetint report security cves --severities CRITICAL,HIGH --sort-by affectedNodes --order desc
+```
+
+All three forms support `--compute-zone-ids`, `--nodegroup-ids`, `--gpu-type`,
+`--severities`, `--component-types` (`gpuDriver`, `vbios`), and
+`--vulnerability-search` (a CVE ID substring). List output supports `--page`,
+`--page-size`, and `--all`. Use `--format csv` to export every matching CVE.
+Append a CVE ID and `machines` to export one row per affected machine, including
+its identity, installed component version, and available fixes:
+
+```sh
+nvfleetint report security cves --format csv > vulnerabilities.csv
+nvfleetint report security cves CVE-2025-23301 machines > affected-machines.csv
+```
 
 ## CSV reports
 

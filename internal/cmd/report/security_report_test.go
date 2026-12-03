@@ -1,0 +1,304 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+// Tests the security report command paths, report scopes, and native exports.
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/NVIDIA/fleet-intelligence-client/internal/cmdtest"
+)
+
+const (
+	securityReportPath = "/v1/reports/security/vulnerabilities"
+	testCVE            = "CVE-2025-23301"
+	securityPage       = `{
+		"vulnerabilities": [
+			{"vulnerability":"CVE-2025-23301","severity":"CRITICAL","component":"gpuDriver","affectedNodes":8,"fixVersions":["Driver 2.0"],"description":null}
+		],
+		"page":0,"pageSize":1,"total":12,"hasMore":true,
+		"summary":{"affectedNodes":34,"totalNodes":72,"distinctComponentCount":2,"severityCounts":{"critical":1,"high":3,"medium":6,"low":2}},
+		"futureField":"preserved"
+	}`
+	machineHeader = "Vulnerability,Affected Component,Current Version,Fix Version,GPU Type,Host Name,Machine ID,Machine Name,BMC MAC Address\r\n"
+)
+
+// serveSecurityReport directs the CLI's configured profile to a test server.
+func serveSecurityReport(t *testing.T, handler http.HandlerFunc) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	cmdtest.SaveConfig(t, server.URL, "test-key")
+}
+
+// runSecurityReport executes the same argument sequence used from the terminal.
+func runSecurityReport(args ...string) (string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := newRootCmd()
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs(append([]string{"report", "security"}, args...))
+	err := cmd.Execute()
+	return stdout.String(), err
+}
+
+// securityReportFilterArgs exercises the six filters shared by all three commands.
+func securityReportFilterArgs() []string {
+	return []string{
+		"--compute-zone-ids", "11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222",
+		"--nodegroup-ids", "33333333-3333-4333-8333-333333333333",
+		"--gpu-type", "H100,A100",
+		"--severities", "CRITICAL,HIGH,MEDIUM,LOW",
+		"--component-types", "gpuDriver,vbios",
+		"--vulnerability-search", "2025",
+	}
+}
+
+// checkSecurityReportFilters verifies wire names and repeated-key encoding.
+func checkSecurityReportFilters(t *testing.T, q url.Values) {
+	t.Helper()
+	want := url.Values{
+		"computeZoneIds":      {"11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"},
+		"nodeGroupIds":        {"33333333-3333-4333-8333-333333333333"},
+		"gpuTypes":            {"H100", "A100"},
+		"severities":          {"CRITICAL", "HIGH", "MEDIUM", "LOW"},
+		"componentTypes":      {"gpuDriver", "vbios"},
+		"vulnerabilitySearch": {"2025"},
+	}
+	for key, expected := range want {
+		if !slices.Equal(q[key], expected) {
+			t.Errorf("%s = %q, want %q", key, q[key], expected)
+		}
+	}
+	if q.Has("dataSource") || q.Has("window") {
+		t.Errorf("unexpected source or time constraint: %s", q.Encode())
+	}
+}
+
+// TestSecurityReportSummary verifies totals come from the full filtered response.
+func TestSecurityReportSummary(t *testing.T) {
+	serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != securityReportPath {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		q := r.URL.Query()
+		checkSecurityReportFilters(t, q)
+		if q.Get("pageSize") != "1" || q.Get("countOnly") == "true" {
+			t.Errorf("expected summary from a single-row page: %s", q.Encode())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, securityPage)
+	})
+
+	args := securityReportFilterArgs()
+	out, err := runSecurityReport(args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := strings.Join(strings.Fields(out), " ")
+	for _, row := range []string{"TOTAL CVES 12", "AFFECTED MACHINES 34", "TOTAL MACHINES 72", "AFFECTED COMPONENTS 2", "CRITICAL 1", "HIGH 3", "MEDIUM 6", "LOW 2"} {
+		if !strings.Contains(table, row) {
+			t.Errorf("missing summary row %q in %q", row, out)
+		}
+	}
+	if strings.Contains(out, testCVE) {
+		t.Errorf("summary unexpectedly contains an individual CVE: %s", out)
+	}
+
+	out, err = runSecurityReport(append(args, "-o", "json")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var view struct {
+		Total       int    `json:"total"`
+		Page        int    `json:"page"`
+		FutureField string `json:"futureField"`
+	}
+	if err := json.Unmarshal([]byte(out), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Total != 12 || view.Page != 1 || view.FutureField != "preserved" {
+		t.Errorf("unexpected summary JSON: %s", out)
+	}
+}
+
+// TestSecurityReportCVETable checks the default list layout for a single CVE.
+func TestSecurityReportCVETable(t *testing.T) {
+	serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != securityReportPath {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, securityPage)
+	})
+	out, err := runSecurityReport("cves")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{"CVE SEVERITY COMPONENT AFFECTED MACHINES FIX VERSIONS", testCVE + " CRITICAL GPU Driver 8 Driver 2.0", "Page: 1"} {
+		if !strings.Contains(table, want) {
+			t.Errorf("missing %q in %q", want, out)
+		}
+	}
+}
+
+// TestSecurityReportCVEPages checks page numbering, raw fields, and all-page merging.
+func TestSecurityReportCVEPages(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		t.Run(fmt.Sprintf("all=%v", all), func(t *testing.T) {
+			var pages []int
+			serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				checkSecurityReportFilters(t, q)
+				page, err := strconv.Atoi(q.Get("page"))
+				if err != nil || q.Get("pageSize") != "1" || q.Get("sortBy") != "affectedNodes" || q.Get("order") != "desc" {
+					t.Errorf("unexpected page or sort: %s", r.URL)
+				}
+				pages = append(pages, page)
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"page":%d,"pageSize":1,"total":2,"hasMore":%t,"summary":{"affectedNodes":5},"vulnerabilities":[{"vulnerability":"CVE-2025-%d","severity":"HIGH","component":"vbios","futureItem":true}],"futureField":"preserved"}`, page, page == 0, 23301+page)
+			})
+			args := append([]string{"cves", "--sort-by", "affectedNodes", "--order", "desc", "--page-size", "1", "-o", "json"}, securityReportFilterArgs()...)
+			expectedPages := []int{1}
+			if all {
+				args = append(args, "--all")
+				expectedPages = []int{0, 1}
+			} else {
+				args = append(args, "--page", "2")
+			}
+			out, err := runSecurityReport(args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(pages, expectedPages) {
+				t.Fatalf("requested pages %v, want %v", pages, expectedPages)
+			}
+
+			var response struct {
+				Page            int                                     `json:"page"`
+				FutureField     string                                  `json:"futureField"`
+				Summary         struct{ AffectedNodes int }             `json:"summary"`
+				Vulnerabilities []json.RawMessage                       `json:"vulnerabilities"`
+				Items           []json.RawMessage                       `json:"items"`
+				Pagination      struct{ Page, PagesFetched, Total int } `json:"pagination"`
+			}
+			if err := json.Unmarshal([]byte(out), &response); err != nil {
+				t.Fatal(err)
+			}
+			items := response.Vulnerabilities
+			if all {
+				items = response.Items
+				if response.Pagination.Page != 1 || response.Pagination.PagesFetched != 2 || response.Pagination.Total != 2 {
+					t.Errorf("unexpected all-page metadata: %s", out)
+				}
+			} else if response.Page != 2 || response.Summary.AffectedNodes != 5 || response.FutureField != "preserved" {
+				t.Errorf("unexpected single-page response: %s", out)
+			}
+			if len(items) != len(expectedPages) {
+				t.Fatalf("got %d CVEs, want %d: %s", len(items), len(expectedPages), out)
+			}
+			for i, raw := range items {
+				var item struct {
+					Vulnerability string
+					FutureItem    bool
+				}
+				if err := json.Unmarshal(raw, &item); err != nil {
+					t.Fatal(err)
+				}
+				if !item.FutureItem || item.Vulnerability != fmt.Sprintf("CVE-2025-%d", 23301+expectedPages[i]) {
+					t.Errorf("unexpected CVE: %s", raw)
+				}
+			}
+		})
+	}
+}
+
+// TestSecurityReportCSV compares the complete CSV byte stream from each export.
+func TestSecurityReportCSV(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, csv string
+		args            []string
+	}{
+		{"cves", securityReportPath, "Vulnerability,Severity,Affected Component,Affected Machines,Fix Version,Description\nCVE-2025-23301,HIGH,VBIOS,2,\"v1\nv2\",\"contains, comma\"\n",
+			[]string{"cves", "--format", "csv", "--sort-by", "affectedNodes", "--order", "desc"}},
+		{"machines", securityReportPath + "/" + testCVE + "/nodes", machineHeader + "CVE-2025-23301,GPU Driver,\"v1\nv2\",v3,H100,\"host,one\",machine-id,gpu-01,\r\n",
+			[]string{"cves", testCVE, "machines"}},
+		{"header only", securityReportPath + "/" + testCVE + "/nodes", machineHeader,
+			[]string{"cves", testCVE, "machines", "--format", "csv"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				checkSecurityReportFilters(t, q)
+				if r.Method != http.MethodGet || r.URL.Path != tc.path || r.Header.Get("Accept") != "text/csv" {
+					t.Errorf("unexpected CSV request: %s %s, Accept %q", r.Method, r.URL, r.Header.Get("Accept"))
+				}
+				if q.Has("page") || q.Has("pageSize") {
+					t.Errorf("unexpected paginated CSV: %s", r.URL)
+				}
+				if tc.path == securityReportPath && (q.Get("format") != "csv" || q.Get("sortBy") != "affectedNodes" || q.Get("order") != "desc") {
+					t.Errorf("unexpected list CSV sort or format: %s", r.URL)
+				}
+				if tc.path != securityReportPath && (q.Has("sortBy") || q.Has("order")) {
+					t.Errorf("unexpected sort on machine export: %s", r.URL)
+				}
+				w.Header().Set("Content-Type", "text/csv")
+				fmt.Fprint(w, tc.csv)
+			})
+			out, err := runSecurityReport(append(tc.args, securityReportFilterArgs()...)...)
+			if err != nil || out != tc.csv {
+				t.Fatalf("CSV: err=%v\ngot  %q\nwant %q", err, out, tc.csv)
+			}
+		})
+	}
+}
+
+// TestSecurityReportInvalidArguments ensures usage errors cannot start a request or write a CSV.
+func TestSecurityReportInvalidArguments(t *testing.T) {
+	serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request: %s", r.URL)
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	for _, args := range [][]string{
+		{"cves", testCVE}, {"cves", "machines", testCVE}, {"cves", testCVE, "nodes"},
+		{"cves", "CVE-2025-1", "machines"}, {"cves", testCVE, "machines", "extra"},
+		{"cves", testCVE, "machines", "-o", "json"}, {"cves", testCVE, "machines", "--format", "json"},
+		{"cves", testCVE, "machines", "--page", "1"}, {"cves", testCVE, "machines", "--all"},
+		{"cves", testCVE, "machines", "--sort-by", "component"}, {"cves", testCVE, "machines", "--order", "asc"},
+		{"cves", "--format", "csv", "--page-size", "1"}, {"cves", "--format", "csv", "-o", "table"},
+		{"cves", "--sort-by", "description"}, {"cves", "--order", "backward"}, {"--severities", "FATAL"},
+		{"cves", "--component-types", "cuda"}, {"--window", "1h"}, {"--data-source", "oob"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			out, err := runSecurityReport(args...)
+			if err == nil || out != "" {
+				t.Fatalf("got error %v and stdout %q", err, out)
+			}
+		})
+	}
+}
+
+// TestSecurityReportCSVError verifies an API error cannot masquerade as an empty export.
+func TestSecurityReportCSVError(t *testing.T) {
+	serveSecurityReport(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"message":"Not Found"}`)
+	})
+	out, err := runSecurityReport("cves", testCVE, "machines")
+	if err == nil || out != "" {
+		t.Fatalf("expected an error and empty CSV output, got %v and %q", err, out)
+	}
+}
