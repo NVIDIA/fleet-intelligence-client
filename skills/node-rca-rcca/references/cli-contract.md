@@ -4,7 +4,7 @@ Read this before querying live data.
 
 ## Commands and retries
 
-- Use `--output json`; never parse tables. Confirm flags with `nvfleetint <command> [<subcommand>] --help`.
+- Use `--output json` for analysis except with `report security cves <CVE-ID> machines`. Run that CSV export without `--output`. Never parse tables. Confirm flags with `nvfleetint <command> [<subcommand>] --help`.
 - `--timeout` is per request (default 2m). Don't lower it. Use 3m–5m for demonstrated slow node pulls above 1,000 rows and 5m–10m for demonstrated slow alert pulls; still bound the whole workflow separately.
 - The client retries idempotent GET/HEAD requests up to three attempts for transient network failures and HTTP 408, 429, 500, 502, 503, and 504. During `--all`, only the failed page retries. Never retry the whole command in a loop.
 - Exit 127 means not installed; use a release from <https://github.com/NVIDIA/fleet-intelligence-client/releases>.
@@ -39,8 +39,8 @@ Read this before querying live data.
 - Attestation errors use `Unavailable`; `Degraded` remains a legacy attestation filter alias and a separate general machine-health status. `Evidence Not Collected` is inventory-report-only, not a node filter. Use backend `verificationCheckReason` and preserve raw diagnostics; do not infer error categories or rewrite customer messages.
 - `report security` summarizes current findings across both data sources. Use
   `.total` and `.summary` for full filtered counts. `report security cves`
-  pages the `vulnerabilities` array. Append `<CVE-ID> machines` to write a
-  CSV of affected machines directly to stdout.
+  pages the `vulnerabilities` array. `report security cves <CVE-ID> machines`
+  writes one CSV row per affected machine to stdout. Do not parse this export as JSON.
 - Alert-summary agent-status filters describe current enrollment/liveness even in historical view: OR within a flag, AND across flags, omitted means unrestricted. Missing status data is not `not_enrolled`.
 - Event and XID burst identity, membership, and GPU type describe current inventory, not inventory at observation time. `event options` is a catalog, not evidence of matching events; `Others` matches names outside that catalog.
 
@@ -52,7 +52,13 @@ Use backend names: `healthStatus`, `verificationCheck`, `verificationCheckReason
 
 ## Completeness
 
-Before analysis require exit 0, nonempty valid JSON, and no top-level `error`/`api_error`. For every `--all` response require an `items` array, `hasMore == false`, `pagesFetched >= 1`, and—when `total > 0`—item count equal to total. A missing or null total is unreported; a nonempty result with explicit `total: 0` is malformed. Empty with `hasMore: false` is valid.
+For JSON output, require exit 0, nonempty valid JSON, and no top-level `error`/`api_error` before analysis. For every `--all` response require an `items` array, `hasMore == false`, `pagesFetched >= 1`, and—when `total > 0`—item count equal to total. A missing or null total is unreported; a nonempty result with explicit `total: 0` is malformed. Empty with `hasMore: false` is valid.
+
+For `report security cves <CVE-ID> machines`, require exit 0 and parse stdout with a CSV reader that handles quoted commas and embedded newlines. Check that the header matches the following columns in order and that every data record has nine fields. A header-only export is a valid result with zero matching machines. Empty stdout or malformed CSV fails validation.
+
+```csv
+Vulnerability,Affected Component,Current Version,Fix Version,GPU Type,Host Name,Machine ID,Machine Name,BMC MAC Address
+```
 
 Filtered pulls may be composed only when each is complete and the disjoint filters cover the domain. Record each reported total or validated item count, then union. Never analyze partial pages. On malformed/incomplete data, use only the report workflow's allowed fallback or stop.
 
