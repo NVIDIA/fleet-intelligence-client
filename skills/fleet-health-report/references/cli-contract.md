@@ -19,10 +19,10 @@ Read this before querying live data.
 
 ## Pagination
 
-- Lists accept `--page`, `--page-size` (1–100), and `--all`. Non-paginated: `overview`, `node describe`, `node health`, `alert options`, `alert describe`, `node options`, `nodegroup options`, `xidburst options`, `event options`, `event buckets`, `tag list`, and `report error --view overview|graph`.
+- Lists accept `--page`, `--page-size` (1–100), and `--all`. Non-paginated: `overview`, `node describe`, `node health`, `alert options`, `alert describe`, `node options`, `nodegroup options`, `xidburst options`, `event options`, `event buckets`, `tag list`, `report security`, `report security options`, and `report error --view overview|graph`.
 - Single pages use backend arrays (`nodes`, `nodeGroups`, `computezones`, `alerts`, `events`) plus top-level `total`, `page`, and `pageSize`. Most use `hasMore`; `alert list` uses nonempty `pageCursorNext` instead. `alert summary` uses `nodes`, `alert node` uses `alerts`, and report-error list uses `nodes`.
 - `--all` normalizes every paginated list to `{items, pagination:{total,hasMore,pagesFetched}}`. Non-paginated commands keep their native shape, except default `node describe` wraps its available source views as `{inband: ..., oob: ...}`.
-- Count cheaply with the same filters plus `--page-size 1`, reading `.total`. For `alert summary`, `.total` is nodes with matching alerts; use `totalCritical` and `totalWarning` for alert aggregates. `tag list` is the exception: count its non-paginated `tags`.
+- For `event list`, `xidburst list`, and `report security cves`, use `--count-only` with the same filters and read `.total`. For other paginated lists, request `--page-size 1` and read `.total`. For `alert summary`, `.total` is nodes with matching alerts; use `totalCritical` and `totalWarning` for alert aggregates. For `tag list`, count its non-paginated `tags`.
 - `--view basic` returns identities only: node returns UUID with available hostname and BMC identity; compute zone and node group return `id`/`name`. Node basic rejects `--health`, `--agent-status`, `--verification-check`, and `--firmware-check`, and supports identity, node-group, compute-zone, GPU-type, and GPU-count sorting, plus GPU type/count filters. Compute-zone basic rejects `--include-metrics`. Node-group basic rejects `--include-metrics`, compute-zone name filters, health, gpu-type, and sorting.
 
 ## Data sources
@@ -38,8 +38,10 @@ Read this before querying live data.
 
 - Attestation errors use `Unavailable`; `Degraded` remains a legacy attestation filter alias and a separate general machine-health status. `Evidence Not Collected` is inventory-report-only, not a node filter. Use backend `verificationCheckReason` and preserve raw diagnostics; do not infer error categories or rewrite customer messages.
 - `report security` summarizes current findings across both data sources. Use
-  `.total` and `.summary` for full filtered counts. `report security cves`
-  pages the `vulnerabilities` array. `report security cves <CVE-ID> machines`
+  `.total` and `.summary` for full filtered counts. `report security options` lists
+  available filter values and sort choices. `report security cves` pages the
+  `vulnerabilities` array and `--count-only` returns the number of distinct matching CVEs.
+  `report security cves <CVE-ID> machines`
   writes one CSV row per affected machine to stdout. Do not parse this export as JSON.
 - Alert-summary agent-status filters describe current enrollment/liveness even in historical view: OR within a flag, AND across flags, omitted means unrestricted. Missing status data is not `not_enrolled`.
 - Event and XID burst identity, membership, and GPU type describe current inventory, not inventory at observation time. `event options` is a catalog, not evidence of matching events; `Others` matches names outside that catalog.

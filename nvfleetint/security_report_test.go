@@ -257,3 +257,170 @@ func TestSecurityReportResponseErrors(t *testing.T) {
 		t.Fatalf("canceled request returned %v", err)
 	}
 }
+
+// TestCountSecurityVulnerabilities checks that only the count mode and the selected filters reach the API.
+func TestCountSecurityVulnerabilities(t *testing.T) {
+	const body = "{\n  \"total\": 12345\n}\n"
+	filters := SecurityReportFilters{
+		ComputeZoneIDs:      []string{testSecurityZone},
+		NodeGroupIDs:        []string{testSecurityGroup},
+		GPUTypes:            []string{"H100", "H200"},
+		Severities:          []SecuritySeverity{SecuritySeverityCritical, SecuritySeverityHigh},
+		ComponentTypes:      []VulnerabilityComponent{VulnerabilityComponentGPUDriver, VulnerabilityComponentVBIOS},
+		VulnerabilitySearch: " CVE-2025 ",
+	}
+	want := url.Values{
+		"countOnly":           {"true"},
+		"computeZoneIds":      {testSecurityZone},
+		"nodeGroupIds":        {testSecurityGroup},
+		"gpuTypes":            {"H100", "H200"},
+		"severities":          {"CRITICAL", "HIGH"},
+		"componentTypes":      {"gpuDriver", "vbios"},
+		"vulnerabilitySearch": {"CVE-2025"},
+	}
+	var calls int
+	client := securityClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Method != http.MethodGet || r.URL.Path != securityPath || r.Header.Get("Accept") != "application/json" {
+			t.Errorf("unexpected count request %s %s, Accept %q", r.Method, r.URL, r.Header.Get("Accept"))
+		}
+		if got := r.URL.Query(); !reflect.DeepEqual(got, want) {
+			t.Errorf("count query = %v, want %v", got, want)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	})
+	result, err := client.CountSecurityVulnerabilities(t.Context(), filters)
+	if err != nil || result.Total != 12345 || string(result.RawJSON) != body || calls != 1 {
+		t.Fatalf("count = %+v, calls = %d, error = %v", result, calls, err)
+	}
+	_, err = client.CountSecurityVulnerabilities(t.Context(), SecurityReportFilters{Severities: []SecuritySeverity{"invalid"}})
+	assertReportOptionError(t, err, "severities", "invalid")
+	if calls != 1 {
+		t.Fatal("invalid count filters reached the transport")
+	}
+}
+
+// TestSecurityCountResponse distinguishes a valid zero from a malformed or normal page response.
+func TestSecurityCountResponse(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{`{"total":0}`, true},
+		{`{}`, false},
+		{`{"total":null}`, false},
+		{`{"total":-1}`, false},
+		{`{"total":2.5}`, false},
+		{`{"total":"2"}`, false},
+		{`{"total":10,"vulnerabilities":[]}`, false},
+		{`{"total":0`, false},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			client := securityClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if got := r.URL.RawQuery; got != "countOnly=true" {
+					t.Fatalf("unfiltered count query = %q", got)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, tc.body)
+			})
+			result, err := client.CountSecurityVulnerabilities(t.Context(), SecurityReportFilters{})
+			if (err == nil) != tc.valid || result.Total != 0 {
+				t.Errorf("count = %+v, error = %v", result, err)
+			}
+		})
+	}
+}
+
+// TestGetSecurityReportFilterOptions preserves query IDs, display names, backend order and raw JSON.
+func TestGetSecurityReportFilterOptions(t *testing.T) {
+	const body = `{
+	  "filters":{
+	    "computeZoneIds":[{"id":"zone-a","name":"Zone A"}],
+	    "nodeGroupIds":[],
+	    "gpuTypes":["H200","H100"],
+	    "severities":["CRITICAL","HIGH","MEDIUM","LOW"],
+	    "componentTypes":[{"id":"gpuDriver","name":"GPU Driver"},{"id":"vbios","name":"VBIOS"}],
+	    "futureDimension":["future"]
+	  },
+	  "sorting":{"fields":["severity","component"],"orders":["asc","desc"],"defaults":{"field":"severity","order":"desc"}},
+	  "extra":true
+	}`
+	client := securityClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != securityPath+"/options" || r.URL.RawQuery != "" || r.Header.Get("Accept") != "application/json" {
+			t.Fatalf("unexpected options request %s %s", r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	})
+	result, err := client.GetSecurityReportFilterOptions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := SecurityReportFilterOptions{
+		Filters: SecurityFilterValues{
+			ComputeZoneIDs: []IDNameOption{{ID: "zone-a", Name: "Zone A"}},
+			NodeGroupIDs:   []IDNameOption{},
+			GPUTypes:       []string{"H200", "H100"},
+			Severities:     []SecuritySeverity{SecuritySeverityCritical, SecuritySeverityHigh, SecuritySeverityMedium, SecuritySeverityLow},
+			ComponentTypes: []IDNameOption{{ID: "gpuDriver", Name: "GPU Driver"}, {ID: "vbios", Name: "VBIOS"}},
+		},
+		Sorting: SortingOptions{
+			Fields:   []string{"severity", "component"},
+			Orders:   []string{"asc", "desc"},
+			Defaults: SortingDefaults{Field: "severity", Order: "desc"},
+		},
+		RawJSON: []byte(body),
+	}
+	if !reflect.DeepEqual(result, want) {
+		t.Fatalf("options = %+v, want %+v", result, want)
+	}
+}
+
+// TestSecurityDiscoveryErrors exercises authentication errors, broken envelopes and cancellation.
+func TestSecurityDiscoveryErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"forbidden", http.StatusForbidden, `{"error":"access denied"}`},
+		{"options limit", http.StatusUnprocessableEntity, `{"error":"too many options"}`},
+		{"missing sorting", http.StatusOK, `{"filters":{}}`},
+		{"missing filters", http.StatusOK, `{"sorting":{}}`},
+		{"invalid options", http.StatusOK, `{"filters":false,"sorting":{}}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := securityClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			})
+			_, err := client.GetSecurityReportFilterOptions(t.Context())
+			if err == nil {
+				t.Fatal("expected options error")
+			}
+			if tc.status == http.StatusOK {
+				return
+			}
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status {
+				t.Fatalf("options error = %v", err)
+			}
+			_, err = client.CountSecurityVulnerabilities(t.Context(), SecurityReportFilters{})
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status {
+				t.Fatalf("count error = %v", err)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	client := securityClient(t, func(http.ResponseWriter, *http.Request) { t.Fatal("canceled request reached the handler") })
+	if _, err := client.GetSecurityReportFilterOptions(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("options error = %v", err)
+	}
+	if _, err := client.CountSecurityVulnerabilities(ctx, SecurityReportFilters{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("count error = %v", err)
+	}
+}

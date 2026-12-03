@@ -114,6 +114,28 @@ type SecurityReport struct {
 	RawCSV          []byte                       `json:"-"`
 }
 
+// IDNameOption pairs a filter value sent to the API with its display name.
+type IDNameOption struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// SecurityFilterValues contains the choices available for each vulnerability filter.
+type SecurityFilterValues struct {
+	ComputeZoneIDs []IDNameOption     `json:"computeZoneIds"`
+	NodeGroupIDs   []IDNameOption     `json:"nodeGroupIds"`
+	GPUTypes       []string           `json:"gpuTypes"`
+	Severities     []SecuritySeverity `json:"severities"`
+	ComponentTypes []IDNameOption     `json:"componentTypes"`
+}
+
+// SecurityReportFilterOptions describes the available vulnerability filters and sorting choices.
+type SecurityReportFilterOptions struct {
+	Filters SecurityFilterValues `json:"filters"`
+	Sorting SortingOptions       `json:"sorting"`
+	RawJSON []byte               `json:"-"`
+}
+
 // PageInfo reports the pagination envelope of a JSON vulnerability report.
 func (r SecurityReport) PageInfo() PageInfo {
 	return PageInfo{
@@ -166,6 +188,11 @@ func (v VulnerabilityComponent) Valid() bool {
 	return fleetapi.ModelsVulnerabilityComponent(v).Valid()
 }
 
+// Valid reports whether the vulnerability list supports the sort field.
+func (s SecurityReportSortBy) Valid() bool {
+	return fleetapi.GetV1ReportsSecurityVulnerabilitiesParamsSortBy(s).Valid()
+}
+
 // validSecurityUUID accepts the UUID spellings supported by the API.
 func validSecurityUUID(s string) bool {
 	var id openapitypes.UUID
@@ -194,7 +221,7 @@ func (o SecurityReportOptions) Validate() error {
 	if err != nil {
 		return err
 	}
-	if o.SortBy != "" && !fleetapi.GetV1ReportsSecurityVulnerabilitiesParamsSortBy(o.SortBy).Valid() {
+	if o.SortBy != "" && !o.SortBy.Valid() {
 		return invalidOption("sortBy", "security report sort field", string(o.SortBy), "vulnerability, severity, affectedNodes, or component")
 	}
 	if o.Order != "" && !fleetapi.GetV1ReportsSecurityVulnerabilitiesParamsOrder(o.Order).Valid() {
@@ -267,6 +294,62 @@ func (c *Client) GetSecurityReport(ctx context.Context, opts SecurityReportOptio
 	}
 	report.RawJSON = resp.Body
 	return report, nil
+}
+
+// CountSecurityVulnerabilities counts distinct matching CVEs without requesting a vulnerability page.
+func (c *Client) CountSecurityVulnerabilities(ctx context.Context, filters SecurityReportFilters) (CountResult, error) {
+	if err := filters.Validate(); err != nil {
+		return CountResult{}, err
+	}
+
+	params := filters.params()
+	params.CountOnly = boolPointer(true)
+	ctx, cancel := c.requestContext(ctx)
+	defer cancel()
+	resp, err := c.api.GetV1ReportsSecurityVulnerabilitiesWithResponse(ctx, &params)
+	if err != nil {
+		return CountResult{}, err
+	}
+	if resp.StatusCode() == http.StatusOK {
+		// A normal vulnerability page also has a total. Require the count-only
+		// schema so an API that ignores countOnly cannot pass as a count response.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(resp.Body, &fields); err != nil {
+			return CountResult{}, err
+		}
+		if len(fields) != 1 || fields["total"] == nil {
+			return CountResult{}, fmt.Errorf("security count response must contain only total")
+		}
+	}
+	return decodeCount(resp.StatusCode(), resp.Status(), resp.Body)
+}
+
+// GetSecurityReportFilterOptions retrieves the fleet-wide vulnerability filters and sorting choices.
+func (c *Client) GetSecurityReportFilterOptions(ctx context.Context) (SecurityReportFilterOptions, error) {
+	ctx, cancel := c.requestContext(ctx)
+	defer cancel()
+	resp, err := c.api.GetV1ReportsSecurityVulnerabilityOptionsWithResponse(ctx)
+	if err != nil {
+		return SecurityReportFilterOptions{}, err
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return SecurityReportFilterOptions{}, newAPIError(resp.StatusCode(), resp.Status(), resp.Body)
+	}
+	var envelope struct {
+		Filters *SecurityFilterValues `json:"filters"`
+		Sorting *SortingOptions       `json:"sorting"`
+	}
+	if err := json.Unmarshal(resp.Body, &envelope); err != nil {
+		return SecurityReportFilterOptions{}, err
+	}
+	if envelope.Filters == nil || envelope.Sorting == nil {
+		return SecurityReportFilterOptions{}, fmt.Errorf("security options response must contain filters and sorting")
+	}
+	return SecurityReportFilterOptions{
+		Filters: *envelope.Filters,
+		Sorting: *envelope.Sorting,
+		RawJSON: resp.Body,
+	}, nil
 }
 
 // GetSecurityAffectedMachinesCSV retrieves the native CSV of machines affected by one CVE.

@@ -162,6 +162,9 @@ func TestSecurityReportCVEPages(t *testing.T) {
 			serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
 				q := r.URL.Query()
 				checkSecurityReportFilters(t, q)
+				if q.Has("countOnly") {
+					t.Errorf("unexpected count-only parameter in page request: %s", r.URL)
+				}
 				page, err := strconv.Atoi(q.Get("page"))
 				if err != nil || q.Get("pageSize") != "1" || q.Get("sortBy") != "affectedNodes" || q.Get("order") != "desc" {
 					t.Errorf("unexpected page or sort: %s", r.URL)
@@ -176,7 +179,7 @@ func TestSecurityReportCVEPages(t *testing.T) {
 				args = append(args, "--all")
 				expectedPages = []int{0, 1}
 			} else {
-				args = append(args, "--page", "2")
+				args = append(args, "--count-only=false", "--page", "2")
 			}
 			out, err := runSecurityReport(args...)
 			if err != nil {
@@ -236,7 +239,7 @@ func TestSecurityReportCSV(t *testing.T) {
 		{"machines", securityReportPath + "/" + testCVE + "/nodes", machineHeader + "CVE-2025-23301,GPU Driver,\"v1\nv2\",v3,H100,\"host,one\",machine-id,gpu-01,\r\n",
 			[]string{"cves", testCVE, "machines"}},
 		{"header only", securityReportPath + "/" + testCVE + "/nodes", machineHeader,
-			[]string{"cves", testCVE, "machines", "--format", "csv"}},
+			[]string{"cves", testCVE, "machines", "--count-only=false", "--format", "csv"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
@@ -245,8 +248,8 @@ func TestSecurityReportCSV(t *testing.T) {
 				if r.Method != http.MethodGet || r.URL.Path != tc.path || r.Header.Get("Accept") != "text/csv" {
 					t.Errorf("unexpected CSV request: %s %s, Accept %q", r.Method, r.URL, r.Header.Get("Accept"))
 				}
-				if q.Has("page") || q.Has("pageSize") {
-					t.Errorf("unexpected paginated CSV: %s", r.URL)
+				if q.Has("page") || q.Has("pageSize") || q.Has("countOnly") {
+					t.Errorf("unexpected paging or count parameters on CSV: %s", r.URL)
 				}
 				if tc.path == securityReportPath && (q.Get("format") != "csv" || q.Get("sortBy") != "affectedNodes" || q.Get("order") != "desc") {
 					t.Errorf("unexpected list CSV sort or format: %s", r.URL)
@@ -280,6 +283,12 @@ func TestSecurityReportInvalidArguments(t *testing.T) {
 		{"cves", "--format", "csv", "--page-size", "1"}, {"cves", "--format", "csv", "-o", "table"},
 		{"cves", "--sort-by", "description"}, {"cves", "--order", "backward"}, {"--severities", "FATAL"},
 		{"cves", "--component-types", "cuda"}, {"--window", "1h"}, {"--data-source", "oob"},
+		{"cves", "--count-only", "--format", "csv"}, {"cves", "--count-only", "--page", "1"},
+		{"cves", "--count-only", "--page-size", "1"}, {"cves", "--count-only", "--all"},
+		{"cves", "--count-only", "--sort-by", "severity"}, {"cves", "--count-only", "--order", "desc"},
+		{"cves", testCVE, "machines", "--count-only"},
+		{"options", "--severities", "HIGH"}, {"--gpu-type", "H100", "options"}, {"options", "--page", "1"},
+		{"options", "--sort-by", "component"}, {"options", "--order", "asc"}, {"options", "--all"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			out, err := runSecurityReport(args...)
@@ -300,5 +309,107 @@ func TestSecurityReportCSVError(t *testing.T) {
 	out, err := runSecurityReport("cves", testCVE, "machines")
 	if err == nil || out != "" {
 		t.Fatalf("expected an error and empty CSV output, got %v and %q", err, out)
+	}
+}
+
+// TestSecurityReportCVECountOnly checks the lightweight request and both output formats.
+func TestSecurityReportCVECountOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		total int64
+		json  bool
+	}{
+		{"text", 42, false}, {"json", 42, true}, {"zero text", 0, false}, {"zero json", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			body := fmt.Sprintf(`{"total":%d}`, tc.total)
+			serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				q := r.URL.Query()
+				checkSecurityReportFilters(t, q)
+				// Only the six filter keys and the count selector belong on this request.
+				if r.Method != http.MethodGet || r.URL.Path != securityReportPath || !slices.Equal(q["countOnly"], []string{"true"}) || len(q) != 7 {
+					t.Errorf("unexpected count request: %s %s", r.Method, r.URL)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, body)
+			})
+			args := append(securityReportFilterArgs(), "cves", "--count-only")
+			want := fmt.Sprintf("Total Entries: %d\n", tc.total)
+			if tc.json {
+				args = append(args, "--output", "json")
+				want = body + "\n"
+			}
+			out, err := runSecurityReport(args...)
+			if err != nil || calls != 1 || out != want {
+				t.Fatalf("count: calls=%d, err=%v, stdout=%q; want one request and %q", calls, err, out, want)
+			}
+		})
+	}
+}
+
+// TestSecurityReportOptions verifies display names, selectable IDs, and server-provided sorting.
+func TestSecurityReportOptions(t *testing.T) {
+	const body = `{
+		"filters": {
+			"computeZoneIds":[{"id":"west-zone-id","name":"West Zone"}],
+			"nodeGroupIds":[{"id":"training-group-id","name":"Training Group"}],
+			"gpuTypes":["H100","H200"],
+			"severities":["CRITICAL","HIGH"],
+			"componentTypes":[{"id":"gpuDriver","name":"GPU Driver"},{"id":"vbios","name":"GPU Firmware"}],
+			"futureChoices":[]
+		},
+		"sorting": {
+			"fields":["vulnerability","severity","affectedNodes","component"],
+			"orders":["asc","desc"],
+			"defaults":{"field":"affectedNodes","order":"asc"}
+		},
+		"futureField":{"nested":["keep",2]}
+	}`
+	serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != securityReportPath+"/options" || r.URL.RawQuery != "" {
+			t.Errorf("unexpected options request: %s %s", r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, body)
+	})
+	out, err := runSecurityReport("options")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for heading, values := range map[string][]string{
+		"--compute-zone-ids": {"west-zone-id", "West Zone"},
+		"--nodegroup-ids":    {"training-group-id", "Training Group"},
+		"--gpu-type":         {"H100", "H200"},
+		"--severities":       {"CRITICAL", "HIGH"},
+		"--component-types":  {"gpuDriver", "GPU Driver", "vbios", "GPU Firmware"},
+		"--sort-by":          {"vulnerability", "severity", "affectedNodes", "component", "(default: affectedNodes)"},
+		"--order":            {"asc", "desc", "(default: asc)"},
+	} {
+		section := cmdtest.SectionBody(t, out, heading)
+		for _, value := range values {
+			if !strings.Contains(section, value) {
+				t.Errorf("security options %s missing %q: %s", heading, value, section)
+			}
+		}
+	}
+	out, err = runSecurityReport("options", "--output", "json")
+	if err != nil || strings.TrimSpace(out) != body {
+		t.Fatalf("raw options JSON: err=%v, stdout=%s", err, out)
+	}
+}
+
+// TestSecurityReportDiscoveryErrors verifies API errors never print counts or options.
+func TestSecurityReportDiscoveryErrors(t *testing.T) {
+	serveSecurityReport(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		fmt.Fprint(w, `{"error":"Report unavailable"}`)
+	})
+	for _, args := range [][]string{{"cves", "--count-only"}, {"options", "-o", "json"}} {
+		if out, err := runSecurityReport(args...); err == nil || out != "" {
+			t.Errorf("%v: err=%v, stdout=%q", args, err, out)
+		}
 	}
 }
