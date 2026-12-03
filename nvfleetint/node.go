@@ -88,9 +88,10 @@ func (status NodeHealthStatus) Valid() bool {
 // Represents supported verification check filters for listing nodes
 type NodeVerificationCheck string
 
-// Reports whether the verification check status is accepted by the API
+// Valid reports whether the verification check is accepted as a node filter.
+// The generated query parameter enum excludes report-only response statuses.
 func (check NodeVerificationCheck) Valid() bool {
-	return fleetapi.ModelsVerificationCheckFilter(check).Valid()
+	return fleetapi.GetV1NodesParamsVerificationChecks(check).Valid()
 }
 
 // Represents supported firmware check filters for listing nodes
@@ -455,7 +456,7 @@ func (c *Client) ListNodes(ctx context.Context, opts ListNodesOptions) (NodesPag
 	if view == NodeViewDetail {
 		params.HealthStatuses = optionalEnumSlice[fleetapi.GetV1NodesParamsHealthStatuses](opts.HealthStatuses)
 		params.AgentStatuses = optionalEnumSlice[fleetapi.ModelsAgentStatus](opts.AgentStatuses)
-		params.VerificationChecks = optionalEnumSlice[fleetapi.ModelsVerificationCheckFilter](opts.VerificationChecks)
+		params.VerificationChecks = optionalEnumSlice[fleetapi.GetV1NodesParamsVerificationChecks](opts.VerificationChecks)
 		params.FirmwareChecks = optionalEnumSlice[fleetapi.ModelsFirmwareCheck](opts.FirmwareChecks)
 	}
 

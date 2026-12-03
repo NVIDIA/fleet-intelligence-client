@@ -3252,22 +3252,44 @@ paths:
             type: array
         - description: Filter by verification-check status. Verified matches every
             passed result (Full Attestation, Partial Attestation, Verified) and Unverified
-            every failed result (Verification Failed, Unverified). Degraded remains
-            a legacy alias for Unavailable. Evidence Not Collected is report-only
-            and is not accepted as a node filter. Takes precedence
-            when both verificationChecks and deprecated integrityChecks are supplied.
+            every failed result (Verification Failed, Unverified). Unavailable replaces
+            Degraded in responses; Degraded remains accepted as a filter alias. Takes
+            precedence when both verificationChecks and deprecated integrityChecks
+            are supplied.
           in: query
           name: verificationChecks
           schema:
             items:
-              $ref: '#/components/schemas/models.VerificationCheckFilter'
+              enum:
+                - Full Attestation
+                - Partial Attestation
+                - Verification Failed
+                - Verified
+                - Unverified
+                - Unavailable
+                - Degraded
+                - Pending
+                - Unsupported
+                - Unknown
+              type: string
             type: array
         - description: 'Deprecated: use verificationChecks.'
           in: query
           name: integrityChecks
           schema:
             items:
-              $ref: '#/components/schemas/models.VerificationCheckFilter'
+              enum:
+                - Full Attestation
+                - Partial Attestation
+                - Verification Failed
+                - Verified
+                - Unverified
+                - Unavailable
+                - Degraded
+                - Pending
+                - Unsupported
+                - Unknown
+              type: string
             type: array
           deprecated: true
         - description: Filter by firmware check status
@@ -8486,27 +8508,28 @@ components:
         - Verification Failed
         - Verified
         - Unverified
-        - Degraded
         - Unavailable
         - Pending
         - Evidence Not Collected
         - Unsupported
         - Unknown
+        - Degraded
       type: string
       x-enum-comments:
-        IntegrityCheckDegraded: 'Deprecated: use IntegrityCheckUnavailable.'
+        IntegrityCheckDegraded: 'Deprecated: use VerificationCheckUnavailable. Accepted
+          as a filter alias; responses use Unavailable.'
       x-enum-varnames:
         - IntegrityCheckFullAttestation
         - IntegrityCheckPartialAttestation
         - IntegrityCheckVerificationFailed
         - IntegrityCheckPassed
         - IntegrityCheckFailed
-        - IntegrityCheckDegraded
         - IntegrityCheckUnavailable
         - IntegrityCheckPending
         - IntegrityCheckEvidenceNotCollected
         - IntegrityCheckUnsupported
         - IntegrityCheckUnknown
+        - IntegrityCheckDegraded
       deprecated: true
     models.IntegrityCheckExtraInfo:
       description: 'Deprecated: use VerificationCheckExtraInfo.'
@@ -11188,28 +11211,32 @@ components:
         - retentionDays
       type: object
     models.VerificationCheck:
-      description: Attestation result. Inventory reports use Evidence Not Collected
-        only for removed machines whose result would otherwise be Pending.
+      description: 'VerificationCheck is the attestation result. Inventory reports
+        use Evidence Not Collected
+
+        only for removed machines whose result would otherwise be Pending.'
       enum:
         - Full Attestation
         - Partial Attestation
         - Verification Failed
         - Verified
         - Unverified
-        - Degraded
         - Unavailable
         - Pending
         - Evidence Not Collected
         - Unsupported
         - Unknown
+        - Degraded
       type: string
       x-enum-comments:
-        VerificationCheckDegraded: 'Deprecated: use VerificationCheckUnavailable.'
-        VerificationCheckUnavailable: Catch-all for attestation errors/unavailable verification
+        VerificationCheckDegraded: 'Deprecated: use VerificationCheckUnavailable.
+          Accepted as a filter alias; responses use Unavailable.'
         VerificationCheckFailed: Failed without a verification policy verdict
         VerificationCheckFullAttestation: Verification policy tier 1
         VerificationCheckPartialAttestation: Verification policy tier 2
         VerificationCheckPassed: Passed without a verification policy verdict
+        VerificationCheckUnavailable: Catch-all for attestation errors/unavailable
+          verification
         VerificationCheckVerificationFailed: Verification policy tier 3
       x-enum-varnames:
         - VerificationCheckFullAttestation
@@ -11217,12 +11244,12 @@ components:
         - VerificationCheckVerificationFailed
         - VerificationCheckPassed
         - VerificationCheckFailed
-        - VerificationCheckDegraded
         - VerificationCheckUnavailable
         - VerificationCheckPending
         - VerificationCheckEvidenceNotCollected
         - VerificationCheckUnsupported
         - VerificationCheckUnknown
+        - VerificationCheckDegraded
     models.VerificationCheckExtraInfo:
       properties:
         ear:
@@ -11250,21 +11277,6 @@ components:
         policy:
           $ref: '#/components/schemas/models.VerificationPolicy'
       type: object
-    models.VerificationCheckFilter:
-      description: Accepted node verification-check filters. Degraded is a legacy
-        alias for Unavailable. Report-only response statuses are excluded.
-      enum:
-        - Full Attestation
-        - Partial Attestation
-        - Verification Failed
-        - Verified
-        - Unverified
-        - Unavailable
-        - Degraded
-        - Pending
-        - Unsupported
-        - Unknown
-      type: string
     models.VerificationPolicy:
       description: Policy is the verification policy's decision on the attestation
         result.
