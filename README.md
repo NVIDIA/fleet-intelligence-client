@@ -119,7 +119,7 @@ Install and authenticate `nvfleetint` first. See
 
 ## Documentation
 
-Full documentation is available at **[docs.nvidia.com/fleet-intel/client](https://docs.nvidia.com/fleet-intel/client)**, including the CLI guide, Go SDK reference, architecture overview, and agent skills.
+Full documentation is available at **[docs.nvidia.com/fleet-intel/client](https://docs.nvidia.com/fleet-intel/client)**, including the CLI guide, Go SDK quick start, architecture overview, and agent skills.
 
 For the broader Fleet Intelligence platform documentation, see [docs.nvidia.com/fleet-intel](https://docs.nvidia.com/fleet-intel).
 
