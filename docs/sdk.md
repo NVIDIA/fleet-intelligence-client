@@ -125,7 +125,7 @@ OOB node list and detail results expose the inventory classification as
 Verification statuses include `Full Attestation`, `Partial Attestation`,
 `Verification Failed`, and `Unavailable`. Node filters accept these values and
 retain `Degraded` as a legacy alias for `Unavailable`; general machine-health
-`Degraded` is unchanged. `Evidence not collected` is an inventory-report response
+`Degraded` is unchanged. `Evidence Not Collected` is an inventory-report response
 status for removed machines without a verdict and is rejected as a node filter.
 Both sources retain the backend-provided `VerificationCheckReason` and raw
 diagnostics; the SDK does not classify errors or generate customer messages.

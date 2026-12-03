@@ -138,12 +138,14 @@ func TestNodeListRejectsReportOnlyAttestationFilter(t *testing.T) {
 			}))
 			defer server.Close()
 			cmdtest.SaveConfig(t, server.URL, "test-key")
-			cmd := newRootCmd()
-			cmd.SetOut(&bytes.Buffer{})
-			cmd.SetArgs([]string{"node", "list", "--data-source", source,
-				"--verification-check", "Evidence not collected"})
-			if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "invalid verification-check") {
-				t.Fatalf("expected invalid attestation filter, got %v", err)
+			for _, status := range []string{"Evidence Not Collected", "Evidence not collected"} {
+				cmd := newRootCmd()
+				cmd.SetOut(&bytes.Buffer{})
+				cmd.SetArgs([]string{"node", "list", "--data-source", source,
+					"--verification-check", status})
+				if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "invalid verification-check") {
+					t.Fatalf("expected invalid attestation filter for %q, got %v", status, err)
+				}
 			}
 			if requests.Load() != 0 {
 				t.Fatalf("invalid filter sent %d requests", requests.Load())
@@ -159,7 +161,7 @@ func TestNodeListAttestationFilterHelp(t *testing.T) {
 			t.Errorf("attestation filter help missing %q: %s", value, usage)
 		}
 	}
-	if strings.Contains(usage, "Evidence not collected") {
+	if strings.Contains(usage, "Evidence Not Collected") {
 		t.Errorf("attestation filter help includes a report-only status: %s", usage)
 	}
 }

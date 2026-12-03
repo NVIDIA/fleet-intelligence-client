@@ -440,7 +440,7 @@ func TestNodeVerificationCheckValid(t *testing.T) {
 			t.Fatalf("expected %q to be valid", check)
 		}
 	}
-	for _, check := range []NodeVerificationCheck{"", "Missing", "Evidence not collected"} {
+	for _, check := range []NodeVerificationCheck{"", "Missing", "Evidence Not Collected", "Evidence not collected"} {
 		if check.Valid() {
 			t.Fatalf("unexpected valid node filter %q", check)
 		}
@@ -722,7 +722,7 @@ func TestListNodesVerificationFilters(t *testing.T) {
 }
 
 func TestListNodesRejectsReportOnlyVerificationStatus(t *testing.T) {
-	if !fleetapi.ModelsVerificationCheck("Evidence not collected").Valid() {
+	if !fleetapi.ModelsVerificationCheck("Evidence Not Collected").Valid() {
 		t.Fatal("report-only response status missing from the contract")
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -735,12 +735,14 @@ func TestListNodesRejectsReportOnlyVerificationStatus(t *testing.T) {
 	}
 	for _, source := range []DataSource{DataSourceInband, DataSourceOOB} {
 		t.Run(string(source), func(t *testing.T) {
-			_, err := client.ListNodes(context.Background(), ListNodesOptions{
-				DataSource: source, VerificationChecks: []NodeVerificationCheck{"Evidence not collected"},
-			})
-			var optionErr *InvalidOptionError
-			if !errors.As(err, &optionErr) || optionErr.Option != "verificationCheck" || optionErr.Value != "Evidence not collected" {
-				t.Fatalf("unexpected report-only filter error: %v", err)
+			for _, status := range []NodeVerificationCheck{"Evidence Not Collected", "Evidence not collected"} {
+				_, err := client.ListNodes(context.Background(), ListNodesOptions{
+					DataSource: source, VerificationChecks: []NodeVerificationCheck{status},
+				})
+				var optionErr *InvalidOptionError
+				if !errors.As(err, &optionErr) || optionErr.Option != "verificationCheck" || optionErr.Value != string(status) {
+					t.Fatalf("unexpected report-only filter error for %q: %v", status, err)
+				}
 			}
 		})
 	}
@@ -756,6 +758,7 @@ func TestNodeAttestationResponsesPreserveBackendValues(t *testing.T) {
 			{"Full Attestation", "All GPUs passed verification.", ""},
 			{"Partial Attestation", "Some verification checks passed.", ""},
 			{"Verification Failed", "Attestation verification failed.", "measurement mismatch"},
+			{"Degraded", "A legacy backend explanation.", "a legacy raw diagnostic"},
 			{"Unavailable", "GPU attestation evidence could not be collected or processed.", "SDK error: evidence collection failed"},
 			{"Future attestation status", "A new backend explanation.", "a new raw diagnostic"},
 		} {

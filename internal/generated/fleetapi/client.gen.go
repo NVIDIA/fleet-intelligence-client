@@ -335,7 +335,8 @@ func (e ModelsHealthState) Valid() bool {
 
 // Defines values for ModelsIntegrityCheck.
 const (
-	IntegrityCheckEvidenceNotCollected ModelsIntegrityCheck = "Evidence not collected"
+	IntegrityCheckDegraded             ModelsIntegrityCheck = "Degraded"
+	IntegrityCheckEvidenceNotCollected ModelsIntegrityCheck = "Evidence Not Collected"
 	IntegrityCheckFailed               ModelsIntegrityCheck = "Unverified"
 	IntegrityCheckFullAttestation      ModelsIntegrityCheck = "Full Attestation"
 	IntegrityCheckPartialAttestation   ModelsIntegrityCheck = "Partial Attestation"
@@ -350,6 +351,8 @@ const (
 // Valid indicates whether the value is a known member of the ModelsIntegrityCheck enum.
 func (e ModelsIntegrityCheck) Valid() bool {
 	switch e {
+	case IntegrityCheckDegraded:
+		return true
 	case IntegrityCheckEvidenceNotCollected:
 		return true
 	case IntegrityCheckFailed:
@@ -593,7 +596,8 @@ func (e ModelsSecurityVulnerabilitySeverity) Valid() bool {
 
 // Defines values for ModelsVerificationCheck.
 const (
-	VerificationCheckEvidenceNotCollected ModelsVerificationCheck = "Evidence not collected"
+	VerificationCheckDegraded             ModelsVerificationCheck = "Degraded"
+	VerificationCheckEvidenceNotCollected ModelsVerificationCheck = "Evidence Not Collected"
 	VerificationCheckFailed               ModelsVerificationCheck = "Unverified"
 	VerificationCheckFullAttestation      ModelsVerificationCheck = "Full Attestation"
 	VerificationCheckPartialAttestation   ModelsVerificationCheck = "Partial Attestation"
@@ -608,6 +612,8 @@ const (
 // Valid indicates whether the value is a known member of the ModelsVerificationCheck enum.
 func (e ModelsVerificationCheck) Valid() bool {
 	switch e {
+	case VerificationCheckDegraded:
+		return true
 	case VerificationCheckEvidenceNotCollected:
 		return true
 	case VerificationCheckFailed:
@@ -3445,7 +3451,7 @@ type ModelsInbandInventoryNode struct {
 	SerialNumbers           *[]string       `json:"serialNumbers,omitempty"`
 	SystemUUID              *string         `json:"systemUUID,omitempty"`
 
-	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
+	// VerificationCheck Attestation result. Inventory reports use Evidence Not Collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -3502,7 +3508,7 @@ type ModelsInbandNode struct {
 	PrivateIP               *string `json:"privateIP,omitempty"`
 	PublicIP                *string `json:"publicIP,omitempty"`
 
-	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
+	// VerificationCheck Attestation result. Inventory reports use Evidence Not Collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -3564,7 +3570,7 @@ type ModelsInbandNodeDetailsResponse struct {
 	Tags                    *[]string            `json:"tags,omitempty"`
 	UnhealthyComponentCount *int                 `json:"unhealthyComponentCount,omitempty"`
 
-	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
+	// VerificationCheck Attestation result. Inventory reports use Evidence Not Collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4192,7 +4198,7 @@ type ModelsOobInventoryNode struct {
 	NodeUUID                *string         `json:"nodeUUID,omitempty"`
 	RemovedAt               *string         `json:"removedAt,omitempty"`
 
-	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
+	// VerificationCheck Attestation result. Inventory reports use Evidence Not Collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4319,7 +4325,7 @@ type ModelsOobNode struct {
 	NodeName *string `json:"nodeName,omitempty"`
 	NodeUUID string  `json:"nodeUUID"`
 
-	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
+	// VerificationCheck Attestation result. Inventory reports use Evidence Not Collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4380,7 +4386,7 @@ type ModelsOobNodeDetailsResponse struct {
 	Tags                    *[]string           `json:"tags,omitempty"`
 	UnhealthyComponentCount *int                `json:"unhealthyComponentCount,omitempty"`
 
-	// VerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
+	// VerificationCheck Attestation result. Inventory reports use Evidence Not Collected only for removed machines whose result would otherwise be Pending.
 	VerificationCheck          *ModelsVerificationCheck          `json:"verificationCheck,omitempty"`
 	VerificationCheckExtraInfo *ModelsVerificationCheckExtraInfo `json:"verificationCheckExtraInfo,omitempty"`
 	VerificationCheckReason    *string                           `json:"verificationCheckReason,omitempty"`
@@ -4872,7 +4878,7 @@ type ModelsUpdateRetentionPolicyRequest struct {
 	RetentionDays int `json:"retentionDays"`
 }
 
-// ModelsVerificationCheck Attestation result. Inventory reports use Evidence not collected only for removed machines whose result would otherwise be Pending.
+// ModelsVerificationCheck Attestation result. Inventory reports use Evidence Not Collected only for removed machines whose result would otherwise be Pending.
 type ModelsVerificationCheck string
 
 // ModelsVerificationCheckExtraInfo defines model for models.VerificationCheckExtraInfo.
@@ -5790,7 +5796,7 @@ type GetV1NodesParams struct {
 	// PrivateIPs Filter by private IP addresses in the in-band view. Empty means all private IPs; rejected for OOB and combined views.
 	PrivateIPs *[]string `form:"privateIPs,omitempty" json:"privateIPs,omitempty"`
 
-	// VerificationChecks Filter by verification-check status. Verified matches every passed result (Full Attestation, Partial Attestation, Verified) and Unverified every failed result (Verification Failed, Unverified). Degraded remains a legacy alias for Unavailable. Evidence not collected is report-only and is not accepted as a node filter. Takes precedence when both verificationChecks and deprecated integrityChecks are supplied.
+	// VerificationChecks Filter by verification-check status. Verified matches every passed result (Full Attestation, Partial Attestation, Verified) and Unverified every failed result (Verification Failed, Unverified). Degraded remains a legacy alias for Unavailable. Evidence Not Collected is report-only and is not accepted as a node filter. Takes precedence when both verificationChecks and deprecated integrityChecks are supplied.
 	VerificationChecks *[]ModelsVerificationCheckFilter `form:"verificationChecks,omitempty" json:"verificationChecks,omitempty"`
 
 	// IntegrityChecks Deprecated: use verificationChecks.

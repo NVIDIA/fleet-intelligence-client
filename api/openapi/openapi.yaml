@@ -3253,7 +3253,7 @@ paths:
         - description: Filter by verification-check status. Verified matches every
             passed result (Full Attestation, Partial Attestation, Verified) and Unverified
             every failed result (Verification Failed, Unverified). Degraded remains
-            a legacy alias for Unavailable. Evidence not collected is report-only
+            a legacy alias for Unavailable. Evidence Not Collected is report-only
             and is not accepted as a node filter. Takes precedence
             when both verificationChecks and deprecated integrityChecks are supplied.
           in: query
@@ -8486,18 +8486,22 @@ components:
         - Verification Failed
         - Verified
         - Unverified
+        - Degraded
         - Unavailable
         - Pending
-        - Evidence not collected
+        - Evidence Not Collected
         - Unsupported
         - Unknown
       type: string
+      x-enum-comments:
+        IntegrityCheckDegraded: 'Deprecated: use IntegrityCheckUnavailable.'
       x-enum-varnames:
         - IntegrityCheckFullAttestation
         - IntegrityCheckPartialAttestation
         - IntegrityCheckVerificationFailed
         - IntegrityCheckPassed
         - IntegrityCheckFailed
+        - IntegrityCheckDegraded
         - IntegrityCheckUnavailable
         - IntegrityCheckPending
         - IntegrityCheckEvidenceNotCollected
@@ -11184,7 +11188,7 @@ components:
         - retentionDays
       type: object
     models.VerificationCheck:
-      description: Attestation result. Inventory reports use Evidence not collected
+      description: Attestation result. Inventory reports use Evidence Not Collected
         only for removed machines whose result would otherwise be Pending.
       enum:
         - Full Attestation
@@ -11192,13 +11196,15 @@ components:
         - Verification Failed
         - Verified
         - Unverified
+        - Degraded
         - Unavailable
         - Pending
-        - Evidence not collected
+        - Evidence Not Collected
         - Unsupported
         - Unknown
       type: string
       x-enum-comments:
+        VerificationCheckDegraded: 'Deprecated: use VerificationCheckUnavailable.'
         VerificationCheckUnavailable: Catch-all for attestation errors/unavailable verification
         VerificationCheckFailed: Failed without a verification policy verdict
         VerificationCheckFullAttestation: Verification policy tier 1
@@ -11211,6 +11217,7 @@ components:
         - VerificationCheckVerificationFailed
         - VerificationCheckPassed
         - VerificationCheckFailed
+        - VerificationCheckDegraded
         - VerificationCheckUnavailable
         - VerificationCheckPending
         - VerificationCheckEvidenceNotCollected

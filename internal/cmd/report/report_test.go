@@ -120,7 +120,7 @@ func TestReportInventoryAttestationStatuses(t *testing.T) {
 	t.Setenv("USERPROFILE", configHome)
 
 	statuses := []string{
-		"Full Attestation", "Partial Attestation", "Verification Failed", "Unavailable", "Evidence not collected",
+		"Full Attestation", "Partial Attestation", "Verification Failed", "Unavailable", "Evidence Not Collected",
 	}
 	for _, source := range []string{"inband", "oob"} {
 		for _, format := range []string{"table", "json"} {

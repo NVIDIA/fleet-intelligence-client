@@ -88,7 +88,7 @@ Filter values:
 | `--verification-check` | Full Attestation, Partial Attestation, Verification Failed, Verified, Unverified, Unavailable, Degraded (legacy alias), Pending, Unsupported, Unknown |
 | `--firmware-check` | Passed, Failed, Unknown |
 
-Attestation errors return `Unavailable`; `Degraded` remains accepted as an attestation filter alias. General machine health can still be `Degraded`. `Evidence not collected` is an inventory-report status for removed machines without a verdict, not a node filter. Use the backend's `verificationCheckReason` for the explanation; do not classify raw errors or rewrite messages locally. Node describe tables show that reason, and JSON retains the backend diagnostics.
+Attestation errors return `Unavailable`; `Degraded` remains accepted as an attestation filter alias. General machine health can still be `Degraded`. `Evidence Not Collected` is an inventory-report status for removed machines without a verdict, not a node filter. Use the backend's `verificationCheckReason` for the explanation; do not classify raw errors or rewrite messages locally. Node describe tables show that reason, and JSON retains the backend diagnostics.
 
 Node sort keys are `hostname`, `nodeUUID`, `healthStatus`, `nodegroup`, `computezone`, `gpuType`, `gpuCount`, `verificationCheck`, `agentStatus`, `agentVersion`, `kernelVersion`, `gpuDriverVersion`, `gpuFirmwareVersions`, and `bmcMac`. Node-group sort keys are `health` and `nodes`.
 

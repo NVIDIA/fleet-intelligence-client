@@ -599,7 +599,7 @@ func TestInventoryVerificationDetails(t *testing.T) {
 }
 
 func TestGetInventoryReportAttestationStatuses(t *testing.T) {
-	const body = `{"nodes":[{"nodeUUID":"unavailable-node","verificationCheck":"Unavailable","verificationCheckReason":"GPU attestation evidence could not be collected or processed.","verificationCheckExtraInfo":{"errorDetails":"SDK error: evidence collection failed"}},{"nodeUUID":"removed-node","verificationCheck":"Evidence not collected","verificationCheckReason":"No attestation evidence was collected before this machine was removed."}],"total":2}`
+	const body = `{"nodes":[{"nodeUUID":"unavailable-node","verificationCheck":"Unavailable","verificationCheckReason":"GPU attestation evidence could not be collected or processed.","verificationCheckExtraInfo":{"errorDetails":"SDK error: evidence collection failed"}},{"nodeUUID":"removed-node","verificationCheck":"Evidence Not Collected","verificationCheckReason":"No attestation evidence was collected before this machine was removed."}],"total":2}`
 	for _, source := range []DataSource{DataSourceInband, DataSourceOOB} {
 		t.Run(string(source), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -625,7 +625,7 @@ func TestGetInventoryReportAttestationStatuses(t *testing.T) {
 			if info := unavailable.VerificationCheckExtraInfo; info == nil || info.ErrorDetails != "SDK error: evidence collection failed" {
 				t.Fatalf("raw inventory diagnostic changed: %#v", info)
 			}
-			if removed.VerificationCheck != "Evidence not collected" || removed.VerificationCheckReason != "No attestation evidence was collected before this machine was removed." {
+			if removed.VerificationCheck != "Evidence Not Collected" || removed.VerificationCheckReason != "No attestation evidence was collected before this machine was removed." {
 				t.Fatalf("report-only status or reason changed: %#v", removed)
 			}
 			if string(report.RawJSON) != body {
