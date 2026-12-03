@@ -36,6 +36,7 @@ Read this before querying live data.
 
 ## Interpretation
 
+- Attestation errors use `Unavailable`; `Degraded` remains a legacy attestation filter alias and a separate general machine-health status. `Evidence Not Collected` is inventory-report-only, not a node filter. Use backend `verificationCheckReason` and preserve raw diagnostics; do not infer error categories or rewrite customer messages.
 - Alert-summary agent-status filters describe current enrollment/liveness even in historical view: OR within a flag, AND across flags, omitted means unrestricted. Missing status data is not `not_enrolled`.
 - Event and XID burst identity, membership, and GPU type describe current inventory, not inventory at observation time. `event options` is a catalog, not evidence of matching events; `Others` matches names outside that catalog.
 

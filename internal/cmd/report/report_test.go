@@ -113,6 +113,61 @@ func TestReportInventoryTable(t *testing.T) {
 	}
 }
 
+// Verifies inventory-only statuses and backend reasons survive both source views.
+func TestReportInventoryAttestationStatuses(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("HOME", configHome)
+	t.Setenv("USERPROFILE", configHome)
+
+	statuses := []string{
+		"Full Attestation", "Partial Attestation", "Verification Failed", "Unavailable", "Evidence Not Collected",
+	}
+	for _, source := range []string{"inband", "oob"} {
+		for _, format := range []string{"table", "json"} {
+			t.Run(source+"/"+format, func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/v1/reports/inventory" || r.URL.Query().Get("dataSource") != source {
+						t.Errorf("unexpected request: %s", r.URL)
+					}
+					nodes := make([]map[string]any, 0, len(statuses))
+					for _, status := range statuses {
+						nodes = append(nodes, map[string]any{
+							"nodeUUID": "node-1", "verificationCheck": status,
+							"verificationCheckReason": "Backend-supplied attestation explanation.",
+							"futureAttestationField":  "preserved",
+						})
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"nodes": nodes, "hasMore": false, "page": 0, "pageSize": 20, "total": len(nodes),
+					})
+				}))
+				defer server.Close()
+				cmdtest.SaveConfig(t, server.URL, "test-key")
+				var out bytes.Buffer
+				cmd := newRootCmd()
+				cmd.SetOut(&out)
+				cmd.SetArgs([]string{"report", "inventory", "--data-source", source, "--output", format})
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("command failed: %v", err)
+				}
+				for _, status := range statuses {
+					if !strings.Contains(out.String(), status) {
+						t.Errorf("output missing %q: %s", status, &out)
+					}
+				}
+				if format == "json" {
+					for _, want := range []string{"Backend-supplied attestation explanation.", "futureAttestationField"} {
+						if !strings.Contains(out.String(), want) {
+							t.Errorf("JSON output missing %q: %s", want, &out)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
 // Verifies inventory report CSV output
 func TestReportInventoryCSV(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

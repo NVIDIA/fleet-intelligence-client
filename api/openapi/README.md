@@ -7,6 +7,10 @@ The backend service remains the source of truth for API implementation and
 service behavior. This repository should only contain customer-facing API
 surfaces needed by the SDK and CLI.
 
+Preserve backend schema names and inline query-parameter enums in the curated
+contract. Validate filters with their generated query-parameter types, since
+response enums can include values that are not accepted as filters.
+
 Examples of customer-facing surfaces include:
 
 - `/v1/computezones`

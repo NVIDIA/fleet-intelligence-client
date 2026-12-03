@@ -598,6 +598,43 @@ func TestInventoryVerificationDetails(t *testing.T) {
 	}
 }
 
+func TestGetInventoryReportAttestationStatuses(t *testing.T) {
+	const body = `{"nodes":[{"nodeUUID":"unavailable-node","verificationCheck":"Unavailable","verificationCheckReason":"GPU attestation evidence could not be collected or processed.","verificationCheckExtraInfo":{"errorDetails":"SDK error: evidence collection failed"}},{"nodeUUID":"removed-node","verificationCheck":"Evidence Not Collected","verificationCheckReason":"No attestation evidence was collected before this machine was removed."}],"total":2}`
+	for _, source := range []DataSource{DataSourceInband, DataSourceOOB} {
+		t.Run(string(source), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/reports/inventory" || r.URL.Query().Get("dataSource") != string(source) {
+					t.Errorf("unexpected inventory request: %s", r.URL)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(body))
+			}))
+			defer server.Close()
+			client, err := NewClient(server.URL, "test-key")
+			if err != nil {
+				t.Fatal(err)
+			}
+			report, err := client.GetInventoryReport(context.Background(), InventoryReportOptions{DataSource: source})
+			if err != nil || len(report.Nodes) != 2 {
+				t.Fatalf("inventory report failed: %#v, %v", report, err)
+			}
+			unavailable, removed := report.Nodes[0], report.Nodes[1]
+			if unavailable.VerificationCheck != "Unavailable" || unavailable.VerificationCheckReason != "GPU attestation evidence could not be collected or processed." {
+				t.Fatalf("unavailable status or reason changed: %#v", unavailable)
+			}
+			if info := unavailable.VerificationCheckExtraInfo; info == nil || info.ErrorDetails != "SDK error: evidence collection failed" {
+				t.Fatalf("raw inventory diagnostic changed: %#v", info)
+			}
+			if removed.VerificationCheck != "Evidence Not Collected" || removed.VerificationCheckReason != "No attestation evidence was collected before this machine was removed." {
+				t.Fatalf("report-only status or reason changed: %#v", removed)
+			}
+			if string(report.RawJSON) != body {
+				t.Fatal("raw inventory JSON changed")
+			}
+		})
+	}
+}
+
 func TestErrorReportSeverities(t *testing.T) {
 	for _, tc := range []struct {
 		raw  string
