@@ -147,6 +147,11 @@ nvfleetint tag list --prefix gpu
 nvfleetint tag set <node-uuid> --tags gpu-health,burn_in
 nvfleetint report inventory
 nvfleetint report error --window 24h
+nvfleetint report security
+nvfleetint report security options
+nvfleetint report security options --output json
+nvfleetint report security cve list
+nvfleetint report security cve list --severities CRITICAL,HIGH --count-only
 ```
 
 List commands support shared flags including `--all`, `--page`, `--page-size`,
@@ -240,9 +245,9 @@ nor can inclusion and exclusion filters for the same group/zone dimension.
 filters, so an option may have no matching events. The `Others` event name
 matches names outside the catalog; GPU types reflect current node inventory.
 
-Use `event list --count-only` or `xidburst list --count-only` for only a matching
-total, using one count request without fetching rows. This mode cannot be combined
-with `--all`, `--page`, `--page-size`, `--sort-by`, or `--order`.
+Use `--count-only` with `event list`, `xidburst list`, or `report security cve list`
+to get the filtered total in one request. The security report counts distinct CVEs.
+Omit `--all`, `--page`, `--page-size`, `--sort-by`, and `--order` when counting.
 `event buckets` instead groups counts into time intervals for a histogram.
 
 `xidburst list` requires a time range (`--window`, or `--start` and `--end`),
@@ -292,6 +297,12 @@ consecutive separators, and are at most 50 characters. The names `null`,
 replacing them.
 
 ## CSV reports
+
+Export the machines affected by one CVE:
+
+```sh
+nvfleetint report security cve export-machines CVE-2025-23301 > affected-machines.csv
+```
 
 Write an inventory report to a file:
 

@@ -95,6 +95,7 @@ func NewCmd() *cobra.Command {
 
 	cmd.AddCommand(newReportInventoryCmd())
 	cmd.AddCommand(newReportErrorCmd())
+	cmd.AddCommand(newReportSecurityCmd())
 	cmd.AddCommand(newReportVerifyCmd())
 	cmdutil.RejectUnknownSubcommands(cmd)
 
