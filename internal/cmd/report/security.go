@@ -55,7 +55,7 @@ func newReportSecurityCmd() *cobra.Command {
 		Short: "Summarize current fleet security vulnerabilities",
 		Long: `Show the full filtered fleet summary across in-band and out-of-band findings.
 A machine affected by several CVEs counts once. JSON includes the API summary
-and one accompanying CVE row when available. Use cves to browse all findings
+and one accompanying CVE row when available. Use 'cve list' to browse all findings
 and options to see the supported filter values.`,
 		Example: `  nvfleetint report security
   nvfleetint report security --severities CRITICAL,HIGH`,
@@ -66,7 +66,7 @@ and options to see the supported filter values.`,
 	}
 	registerSecurityFilters(cmd, &filters)
 	cmdutil.RegisterReadFlags(cmd, common)
-	cmd.AddCommand(newSecurityCVEsCmd(), newSecurityOptionsCmd())
+	cmd.AddCommand(newSecurityCVECmd(), newSecurityOptionsCmd())
 	return cmd
 }
 
@@ -81,52 +81,66 @@ func registerSecurityFilters(cmd *cobra.Command, filters *securityFilters) {
 	flags.StringVar(&filters.search, "vulnerability-search", "", "Case-insensitive substring of a CVE ID")
 }
 
-// newSecurityCVEsCmd creates the paginated list and parses the positional machine export.
-func newSecurityCVEsCmd() *cobra.Command {
+// newSecurityCVECmd groups the CVE list and per-CVE machine export.
+func newSecurityCVECmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "cve",
+		Short: "List fleet CVEs and export affected machines",
+	}
+	cmd.AddCommand(newSecurityCVEListCmd(), newSecurityCVEExportMachinesCmd())
+	cmdutil.RejectUnknownSubcommands(cmd)
+	return cmd
+}
+
+// newSecurityCVEListCmd creates the filtered CVE list, count, and CSV report.
+func newSecurityCVEListCmd() *cobra.Command {
 	var filters securityFilters
 	var flags securityListFlags
 	common := cmdutil.NewCommon()
 	cmd := &cobra.Command{
-		Use:   "cves [<CVE-ID> machines]",
-		Short: "List fleet CVEs or export machines affected by a CVE",
+		Use:   "list",
+		Short: "List or count matching fleet CVEs",
 		Long: `List one row per distinct CVE. Use --format csv to export all filtered rows.
 Use --count-only for the exact number of distinct matching CVEs. Run
-'nvfleetint report security options' to see the available filters and sorting.
-Add <CVE-ID> machines to write the affected machines directly to stdout as CSV.
-The machine export accepts the security filters and always uses the API's
-machine order. Output, pagination and sorting flags apply to the CVE list.`,
-		Example: `  nvfleetint report security cves --severities CRITICAL,HIGH
-  nvfleetint report security cves --count-only --severities CRITICAL
-  nvfleetint report security cves --sort-by affectedNodes --order desc
-  nvfleetint report security cves --format csv > vulnerabilities.csv
-  nvfleetint report security cves CVE-2025-23301 machines > machines.csv`,
-		Args: validateSecurityCVEArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			options := cmdutil.ResolveCommon(cmd, common)
-			if len(args) != 0 {
-				return runSecurityMachines(cmd, args[0], filters, flags, options)
-			}
-			return runSecurityCVEs(cmd, filters, flags, options)
+'nvfleetint report security options' to see the available filters and sorting.`,
+		Example: `  nvfleetint report security cve list --severities CRITICAL,HIGH
+  nvfleetint report security cve list --count-only --severities CRITICAL
+  nvfleetint report security cve list --sort-by affectedNodes --order desc
+  nvfleetint report security cve list --format csv > vulnerabilities.csv`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runSecurityCVEs(cmd, filters, flags, cmdutil.ResolveCommon(cmd, common))
 		},
 	}
 	registerSecurityFilters(cmd, &filters)
 	cmd.Flags().BoolVar(&flags.countOnly, "count-only", false, "Return the exact number of matching CVEs; incompatible with sorting, pagination, and CSV")
 	cmd.Flags().StringVar(&flags.sortBy, "sort-by", "", "Sort CVEs by vulnerability, severity, component, or affectedNodes")
 	cmd.Flags().StringVar(&flags.order, "order", "", "Sort order: asc or desc")
-	cmd.Flags().StringVar(&flags.format, "format", string(nvfleetint.ReportFormatJSON), "Report format: json or csv (machines always exports CSV)")
+	cmd.Flags().StringVar(&flags.format, "format", string(nvfleetint.ReportFormatJSON), "Report format: json or csv")
 	cmdutil.RegisterListFlags(cmd, common)
 	return cmd
 }
 
-// validateSecurityCVEArgs distinguishes the list from the exact machine-export form.
-func validateSecurityCVEArgs(_ *cobra.Command, args []string) error {
-	if len(args) == 0 {
-		return nil
+// newSecurityCVEExportMachinesCmd creates the CSV export for a single CVE.
+func newSecurityCVEExportMachinesCmd() *cobra.Command {
+	var filters securityFilters
+	var format string
+	common := cmdutil.NewCommon()
+	cmd := &cobra.Command{
+		Use:     "export-machines <CVE-ID>",
+		Short:   "Write machines affected by one CVE to stdout as CSV",
+		Long:    "Write one CSV row per affected machine in API order. Use the security filters to narrow the export.",
+		Example: "  nvfleetint report security cve export-machines CVE-2025-23301 > affected-machines.csv",
+		Args:    cmdutil.RequireSingleArg("CVE ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runSecurityMachines(cmd, args[0], filters, format, cmdutil.ResolveCommon(cmd, common))
+		},
 	}
-	if len(args) != 2 || args[1] != "machines" {
-		return errors.New("expected cves or cves <CVE-ID> machines")
-	}
-	return cmdutil.RenderOptionError(nvfleetint.ValidateSecurityVulnerabilityID(args[0]), securityFlagNames)
+	registerSecurityFilters(cmd, &filters)
+	cmd.Flags().StringVar(&format, "format", string(nvfleetint.ReportFormatCSV), "Export format: csv")
+	cmdutil.RegisterTimeoutFlag(cmd, common)
+	cmdutil.RegisterProfileFlag(cmd, common)
+	return cmd
 }
 
 // securityFilterValues splits repeated, comma-separated flags. An empty entry is
@@ -192,20 +206,15 @@ func runSecuritySummary(cmd *cobra.Command, flags securityFilters, common cmduti
 }
 
 // runSecurityMachines writes the backend's CSV bytes directly to the command output.
-func runSecurityMachines(cmd *cobra.Command, cve string, shared securityFilters, flags securityListFlags, common cmdutil.Resolved) error {
+func runSecurityMachines(cmd *cobra.Command, cve string, shared securityFilters, format string, common cmdutil.Resolved) error {
+	if err := nvfleetint.ValidateSecurityVulnerabilityID(cve); err != nil {
+		return cmdutil.RenderOptionError(err, securityFlagNames)
+	}
 	if err := cmdutil.ValidateReadFlags(common); err != nil {
 		return err
 	}
-	if flags.countOnly {
-		return errors.New("--count-only cannot be used with an affected-machine CSV export")
-	}
-	if cmd.Flags().Changed("format") && flags.format != string(nvfleetint.ReportFormatCSV) {
-		return errors.New("affected machines supports only --format csv")
-	}
-	for _, name := range []string{"output", "all", "page", "page-size", "sort-by", "order"} {
-		if cmd.Flags().Changed(name) {
-			return fmt.Errorf("--%s cannot be used with an affected-machine CSV export", name)
-		}
+	if format != string(nvfleetint.ReportFormatCSV) {
+		return errors.New("export-machines supports only --format csv")
 	}
 	filters, err := shared.options()
 	if err != nil {
@@ -370,8 +379,8 @@ func writeSecurityOptionsTable(w io.Writer, options nvfleetint.SecurityReportFil
 		{Name: "componentTypes", Options: securityNamedOptions(filters.ComponentTypes)},
 	}
 	renderer := cmdutil.OptionsRenderer{
-		Consumers:     []string{"report security", "report security cves", "report security cves <CVE-ID> machines"},
-		SortConsumers: []string{"report security cves"},
+		Consumers:     []string{"report security", "report security cve list", "report security cve export-machines <CVE-ID>"},
+		SortConsumers: []string{"report security cve list"},
 		Filters:       make(map[string]cmdutil.OptionFlag, len(fields)),
 		SortAccepted: func(field string) bool {
 			return nvfleetint.SecurityReportSortBy(field).Valid()

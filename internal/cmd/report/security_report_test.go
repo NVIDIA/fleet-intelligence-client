@@ -133,6 +133,31 @@ func TestSecurityReportSummary(t *testing.T) {
 	}
 }
 
+// TestSecurityReportCVEHelp checks discoverability of the two CVE subcommands.
+func TestSecurityReportCVEHelp(t *testing.T) {
+	out, err := runSecurityReport("cve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"list", "export-machines"} {
+		if !strings.Contains(out, "\n  "+name+" ") {
+			t.Errorf("cve help missing subcommand %q: %s", name, out)
+		}
+	}
+	out, err = runSecurityReport("cve", "export-machines", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "export-machines <CVE-ID>") || !strings.Contains(out, "--format") {
+		t.Errorf("export help missing expected usage or CSV format: %s", out)
+	}
+	for _, flag := range []string{"--all", "--count-only", "--sort-by", "--order", "--page", "--output"} {
+		if strings.Contains(out, flag) {
+			t.Errorf("export help advertises list-only flag %s: %s", flag, out)
+		}
+	}
+}
+
 // TestSecurityReportCVETable checks the default list layout for a single CVE.
 func TestSecurityReportCVETable(t *testing.T) {
 	serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +167,7 @@ func TestSecurityReportCVETable(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, securityPage)
 	})
-	out, err := runSecurityReport("cves")
+	out, err := runSecurityReport("cve", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +198,7 @@ func TestSecurityReportCVEPages(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				fmt.Fprintf(w, `{"page":%d,"pageSize":1,"total":2,"hasMore":%t,"summary":{"affectedNodes":5},"vulnerabilities":[{"vulnerability":"CVE-2025-%d","severity":"HIGH","component":"vbios","futureItem":true}],"futureField":"preserved"}`, page, page == 0, 23301+page)
 			})
-			args := append([]string{"cves", "--sort-by", "affectedNodes", "--order", "desc", "--page-size", "1", "-o", "json"}, securityReportFilterArgs()...)
+			args := append([]string{"cve", "list", "--sort-by", "affectedNodes", "--order", "desc", "--page-size", "1", "-o", "json"}, securityReportFilterArgs()...)
 			expectedPages := []int{1}
 			if all {
 				args = append(args, "--all")
@@ -234,12 +259,12 @@ func TestSecurityReportCSV(t *testing.T) {
 		name, path, csv string
 		args            []string
 	}{
-		{"cves", securityReportPath, "Vulnerability,Severity,Affected Component,Affected Machines,Fix Version,Description\nCVE-2025-23301,HIGH,VBIOS,2,\"v1\nv2\",\"contains, comma\"\n",
-			[]string{"cves", "--format", "csv", "--sort-by", "affectedNodes", "--order", "desc"}},
+		{"list", securityReportPath, "Vulnerability,Severity,Affected Component,Affected Machines,Fix Version,Description\nCVE-2025-23301,HIGH,VBIOS,2,\"v1\nv2\",\"contains, comma\"\n",
+			[]string{"cve", "list", "--format", "csv", "--sort-by", "affectedNodes", "--order", "desc"}},
 		{"machines", securityReportPath + "/" + testCVE + "/nodes", machineHeader + "CVE-2025-23301,GPU Driver,\"v1\nv2\",v3,H100,\"host,one\",machine-id,gpu-01,\r\n",
-			[]string{"cves", testCVE, "machines"}},
+			[]string{"cve", "export-machines", testCVE}},
 		{"header only", securityReportPath + "/" + testCVE + "/nodes", machineHeader,
-			[]string{"cves", testCVE, "machines", "--count-only=false", "--format", "csv"}},
+			[]string{"cve", "export-machines", testCVE, "--format", "csv"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			serveSecurityReport(t, func(w http.ResponseWriter, r *http.Request) {
@@ -275,18 +300,20 @@ func TestSecurityReportInvalidArguments(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 	})
 	for _, args := range [][]string{
-		{"cves", testCVE}, {"cves", "machines", testCVE}, {"cves", testCVE, "nodes"},
-		{"cves", "CVE-2025-1", "machines"}, {"cves", testCVE, "machines", "extra"},
-		{"cves", testCVE, "machines", "-o", "json"}, {"cves", testCVE, "machines", "--format", "json"},
-		{"cves", testCVE, "machines", "--page", "1"}, {"cves", testCVE, "machines", "--all"},
-		{"cves", testCVE, "machines", "--sort-by", "component"}, {"cves", testCVE, "machines", "--order", "asc"},
-		{"cves", "--format", "csv", "--page-size", "1"}, {"cves", "--format", "csv", "-o", "table"},
-		{"cves", "--sort-by", "description"}, {"cves", "--order", "backward"}, {"--severities", "FATAL"},
-		{"cves", "--component-types", "cuda"}, {"--window", "1h"}, {"--data-source", "oob"},
-		{"cves", "--count-only", "--format", "csv"}, {"cves", "--count-only", "--page", "1"},
-		{"cves", "--count-only", "--page-size", "1"}, {"cves", "--count-only", "--all"},
-		{"cves", "--count-only", "--sort-by", "severity"}, {"cves", "--count-only", "--order", "desc"},
-		{"cves", testCVE, "machines", "--count-only"},
+		{"cves"}, {"cves", testCVE, "machines"}, {"cve", "list", testCVE},
+		{"cve", "export-machines"}, {"cve", testCVE, "machines"},
+		{"cve", "export-machines", "CVE-2025-1"}, {"cve", "export-machines", testCVE, "extra"},
+		{"cve", "export-machines", testCVE, "-o", "json"}, {"cve", "export-machines", testCVE, "--format", "json"},
+		{"cve", "export-machines", testCVE, "--page", "1"}, {"cve", "export-machines", testCVE, "--all"},
+		{"cve", "export-machines", testCVE, "--sort-by", "component"}, {"cve", "export-machines", testCVE, "--order", "asc"},
+		{"cve", "list", "--format", "csv", "--page-size", "1"}, {"cve", "list", "--format", "csv", "-o", "table"},
+		{"cve", "list", "--sort-by", "description"}, {"cve", "list", "--order", "backward"}, {"--severities", "FATAL"},
+		{"cve", "list", "--component-types", "cuda"}, {"--window", "1h"}, {"--data-source", "oob"},
+		{"cve", "list", "--count-only", "--format", "csv"}, {"cve", "list", "--count-only", "--page", "1"},
+		{"cve", "list", "--count-only", "--page-size", "1"}, {"cve", "list", "--count-only", "--all"},
+		{"cve", "list", "--count-only", "--sort-by", "severity"}, {"cve", "list", "--count-only", "--order", "desc"},
+		{"cve", "export-machines", testCVE, "--count-only"}, {"cve", "export-machines", testCVE, "--count-only=false"},
+		{"cve", "export-machines", testCVE, "--page-size", "1"},
 		{"options", "--severities", "HIGH"}, {"--gpu-type", "H100", "options"}, {"options", "--page", "1"},
 		{"options", "--sort-by", "component"}, {"options", "--order", "asc"}, {"options", "--all"},
 	} {
@@ -306,7 +333,7 @@ func TestSecurityReportCSVError(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(w, `{"message":"Not Found"}`)
 	})
-	out, err := runSecurityReport("cves", testCVE, "machines")
+	out, err := runSecurityReport("cve", "export-machines", testCVE)
 	if err == nil || out != "" {
 		t.Fatalf("expected an error and empty CSV output, got %v and %q", err, out)
 	}
@@ -335,7 +362,7 @@ func TestSecurityReportCVECountOnly(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				fmt.Fprint(w, body)
 			})
-			args := append(securityReportFilterArgs(), "cves", "--count-only")
+			args := append(securityReportFilterArgs(), "cve", "list", "--count-only")
 			want := fmt.Sprintf("Total Entries: %d\n", tc.total)
 			if tc.json {
 				args = append(args, "--output", "json")
@@ -378,6 +405,14 @@ func TestSecurityReportOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, consumer := range []string{"report security cve list", "report security cve export-machines", "Sorting for 'report security cve list'"} {
+		if !strings.Contains(out, consumer) {
+			t.Errorf("security options missing command %q: %s", consumer, out)
+		}
+	}
+	if strings.Contains(out, "report security cves") {
+		t.Errorf("security options still advertises the obsolete command: %s", out)
+	}
 	for heading, values := range map[string][]string{
 		"--compute-zone-ids": {"west-zone-id", "West Zone"},
 		"--nodegroup-ids":    {"training-group-id", "Training Group"},
@@ -407,7 +442,7 @@ func TestSecurityReportDiscoveryErrors(t *testing.T) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		fmt.Fprint(w, `{"error":"Report unavailable"}`)
 	})
-	for _, args := range [][]string{{"cves", "--count-only"}, {"options", "-o", "json"}} {
+	for _, args := range [][]string{{"cve", "list", "--count-only"}, {"options", "-o", "json"}} {
 		if out, err := runSecurityReport(args...); err == nil || out != "" {
 			t.Errorf("%v: err=%v, stdout=%q", args, err, out)
 		}

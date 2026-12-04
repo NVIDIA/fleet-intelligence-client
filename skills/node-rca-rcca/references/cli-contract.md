@@ -4,7 +4,7 @@ Read this before querying live data.
 
 ## Commands and retries
 
-- Use `--output json` for analysis except with `report security cves <CVE-ID> machines`. Run that CSV export without `--output`. Never parse tables. Confirm flags with `nvfleetint <command> [<subcommand>] --help`.
+- Use `--output json` for analysis except with `report security cve export-machines <CVE-ID>`. Run that CSV export without `--output`. Never parse tables. Confirm flags with `nvfleetint <command> [<subcommand>] --help`.
 - `--timeout` is per request (default 2m). Don't lower it. Use 3m–5m for demonstrated slow node pulls above 1,000 rows and 5m–10m for demonstrated slow alert pulls; still bound the whole workflow separately.
 - The client retries idempotent GET/HEAD requests up to three attempts for transient network failures and HTTP 408, 429, 500, 502, 503, and 504. During `--all`, only the failed page retries. Never retry the whole command in a loop.
 - Exit 127 means not installed; use a release from <https://github.com/NVIDIA/fleet-intelligence-client/releases>.
@@ -22,7 +22,7 @@ Read this before querying live data.
 - Lists accept `--page`, `--page-size` (1–100), and `--all`. Non-paginated: `overview`, `node describe`, `node health`, `alert options`, `alert describe`, `node options`, `nodegroup options`, `xidburst options`, `event options`, `event buckets`, `tag list`, `report security`, `report security options`, and `report error --view overview|graph`.
 - Single pages use backend arrays (`nodes`, `nodeGroups`, `computezones`, `alerts`, `events`) plus top-level `total`, `page`, and `pageSize`. Most use `hasMore`; `alert list` uses nonempty `pageCursorNext` instead. `alert summary` uses `nodes`, `alert node` uses `alerts`, and report-error list uses `nodes`.
 - `--all` normalizes every paginated list to `{items, pagination:{total,hasMore,pagesFetched}}`. Non-paginated commands keep their native shape, except default `node describe` wraps its available source views as `{inband: ..., oob: ...}`.
-- For `event list`, `xidburst list`, and `report security cves`, use `--count-only` with the same filters and read `.total`. For other paginated lists, request `--page-size 1` and read `.total`. For `alert summary`, `.total` is nodes with matching alerts; use `totalCritical` and `totalWarning` for alert aggregates. For `tag list`, count its non-paginated `tags`.
+- For `event list`, `xidburst list`, and `report security cve list`, use `--count-only` with the same filters and read `.total`. For other paginated lists, request `--page-size 1` and read `.total`. For `alert summary`, `.total` is nodes with matching alerts; use `totalCritical` and `totalWarning` for alert aggregates. For `tag list`, count its non-paginated `tags`.
 - `--view basic` returns identities only: node returns UUID with available hostname and BMC identity; compute zone and node group return `id`/`name`. Node basic rejects `--health`, `--agent-status`, `--verification-check`, and `--firmware-check`, and supports identity, node-group, compute-zone, GPU-type, and GPU-count sorting, plus GPU type/count filters. Compute-zone basic rejects `--include-metrics`. Node-group basic rejects `--include-metrics`, compute-zone name filters, health, gpu-type, and sorting.
 
 ## Data sources
@@ -39,9 +39,9 @@ Read this before querying live data.
 - Attestation errors use `Unavailable`; `Degraded` remains a legacy attestation filter alias and a separate general machine-health status. `Evidence Not Collected` is inventory-report-only, not a node filter. Use backend `verificationCheckReason` and preserve raw diagnostics; do not infer error categories or rewrite customer messages.
 - `report security` summarizes current findings across both data sources. Use
   `.total` and `.summary` for full filtered counts. `report security options` lists
-  available filter values and sort choices. `report security cves` pages the
+  available filter values and sort choices. `report security cve list` pages the
   `vulnerabilities` array and `--count-only` returns the number of distinct matching CVEs.
-  `report security cves <CVE-ID> machines`
+  `report security cve export-machines <CVE-ID>`
   writes one CSV row per affected machine to stdout. Do not parse this export as JSON.
 - Alert-summary agent-status filters describe current enrollment/liveness even in historical view: OR within a flag, AND across flags, omitted means unrestricted. Missing status data is not `not_enrolled`.
 - Event and XID burst identity, membership, and GPU type describe current inventory, not inventory at observation time. `event options` is a catalog, not evidence of matching events; `Others` matches names outside that catalog.
@@ -56,7 +56,7 @@ Use backend names: `healthStatus`, `verificationCheck`, `verificationCheckReason
 
 For JSON output, require exit 0, nonempty valid JSON, and no top-level `error`/`api_error` before analysis. For every `--all` response require an `items` array, `hasMore == false`, `pagesFetched >= 1`, and—when `total > 0`—item count equal to total. A missing or null total is unreported; a nonempty result with explicit `total: 0` is malformed. Empty with `hasMore: false` is valid.
 
-For `report security cves <CVE-ID> machines`, require exit 0 and parse stdout with a CSV reader that handles quoted commas and embedded newlines. Check that the header matches the following columns in order and that every data record has nine fields. A header-only export is a valid result with zero matching machines. Empty stdout or malformed CSV fails validation.
+For `report security cve export-machines <CVE-ID>`, require exit 0 and parse stdout with a CSV reader that handles quoted commas and embedded newlines. Check that the header matches the following columns in order and that every data record has nine fields. A header-only export is a valid result with zero matching machines. Empty stdout or malformed CSV fails validation.
 
 ```csv
 Vulnerability,Affected Component,Current Version,Fix Version,GPU Type,Host Name,Machine ID,Machine Name,BMC MAC Address
