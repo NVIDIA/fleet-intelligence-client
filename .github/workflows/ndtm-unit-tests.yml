@@ -34,3 +34,27 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash .ndtm/run-pr-tests.sh "$PR_NUMBER" "$PR_SHA"
+
+  cli-e2e:
+    name: NDTM CLI E2E smoke
+    if: vars.NDTM_CLI_E2E_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, ndtm-pr]
+    environment: ndtm-pr
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - name: Check out workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Submit CLI E2E TestTask and wait for results
+        shell: bash
+        env:
+          NDTM_OPERATOR_URL: ${{ vars.NDTM_OPERATOR_URL }}
+          NDTM_TEAM: ${{ vars.NDTM_TEAM }}
+          NDTM_AUTH_TOKEN: ${{ secrets.NDTM_AUTH_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .ndtm/run-pr-tests.sh "$PR_NUMBER" "$PR_SHA" fleet-cli-e2e-smoke

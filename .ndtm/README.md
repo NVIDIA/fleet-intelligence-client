@@ -38,3 +38,15 @@ The workflow lives in `.github/workflows/ndtm-unit-tests.yml` and runs from `mai
 4. Open a PR against `main`, then push another commit. Confirm that each GitHub job shows its own execution ID and reports the corresponding test result. Once it works, you can make **NDTM PR unit tests** a required check.
 
 The GitHub job sends only the PR number and head SHA to NDTM. Keep checkout and execution of PR code in the worker TestTask. If a newer push changes the PR ref before the worker fetches it, the older job fails with `PR head changed before checkout`. The push starts its own check.
+
+## CLI E2E smoke
+
+Deploy the `fleet-cli-e2e-smoke` TestTask and its pytest image from the internal test repository before enabling the GitHub job. The TestTask builds the CLI from the PR head SHA and runs it against loopback fixtures. Use a worker set aside for trusted PR tests.
+
+Try it against a trusted PR using the same CLI configuration as the unit tests:
+
+```sh
+bash .ndtm/run-pr-tests.sh "$PR_NUMBER" "$PR_SHA" fleet-cli-e2e-smoke
+```
+
+Set the repository Actions variable `NDTM_CLI_E2E_ENABLED` to `true` to enable the **NDTM CLI E2E smoke** job for PRs from branches in this repository. Both jobs use the `ndtm-pr` environment and runner label.
