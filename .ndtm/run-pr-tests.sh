@@ -12,7 +12,8 @@ pr_number=$1
 pr_sha=$2
 testtask=${3:-fleet-unit-tests}
 case "$testtask" in
-  fleet-unit-tests|fleet-cli-e2e-smoke) ;;
+  fleet-unit-tests) wait_seconds=1200 ;;
+  fleet-cli-e2e) wait_seconds=3000 ;;
   *) echo "Unsupported TestTask: $testtask" >&2; exit 2 ;;
 esac
 : "${NDTM_OPERATOR_URL:?Set NDTM_OPERATOR_URL to the NDTM Operator API address}"
@@ -40,7 +41,7 @@ cancel_execution() {
 trap 'cancel_execution; exit 130' INT
 trap 'cancel_execution; exit 143' TERM
 
-deadline=$((SECONDS + 1200))
+deadline=$((SECONDS + wait_seconds))
 while (( SECONDS < deadline )); do
   if execution=$(ndtmctl execution get "$execution_id" -o json) &&
      status=$(jq -er '.status' <<< "$execution"); then
